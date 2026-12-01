@@ -1,0 +1,1196 @@
+<!doctype html>
+<html lang="zh-Hant" data-app="dress">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fff4e0">
+<title>咕咕變裝秀</title>
+<style>
+  /* 測試版：鏡頭畫面（鏡像）＋骨架線＋咕咕出的動作卡；下方是測試資訊（看得到哪些部位、哪些動作被認出來） */
+  :root {
+    --paper: #fff4e0; --ink: #3a2e2a; --dim: #8a7768; --soft: #ffe3b8; --edge: #f0c890; --accent: #ff7a59; --good: #2bb673; --shadow: rgba(140, 80, 20, .18);
+    --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --num: "Arial Rounded MT Bold", "SF Pro Rounded", "PingFang TC", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--font); overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  [hidden] { display: none !important; }
+  button { font-family: inherit; color: inherit; cursor: pointer; border: none; padding: 0; background: none; }
+  .app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px;
+         padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .bar { display: flex; align-items: center; gap: 10px; }
+  .hub { display: inline-flex; align-items: center; gap: 6px; height: 50px; padding: 0 16px 0 12px; border-radius: 18px; background: var(--soft); color: var(--ink);
+         text-decoration: none; font-weight: 800; font-size: 17px; box-shadow: 0 4px 0 var(--edge); flex: none; }
+  .hub svg { width: 22px; height: 22px; }
+  h1 { margin: 0; font-size: clamp(22px, 4vw, 32px); flex: 1; text-align: center; }
+  h1 small { font-size: .5em; color: var(--dim); margin-left: 6px; }
+  .modes { display: flex; gap: 8px; }
+  .mode { height: 50px; padding: 0 14px; border-radius: 16px; background: #fff; font-size: 17px; font-weight: 800; box-shadow: 0 4px 0 var(--soft); }
+  .mode.on { background: var(--accent); color: #fff; box-shadow: 0 4px 0 #d85a3c; }
+  .mode.link { display: inline-flex; align-items: center; text-decoration: none; color: #7b5be0; background: #efe6ff; box-shadow: 0 4px 0 #d8c8ff; }
+
+  .stagewrap { container-type: size; min-height: 0; display: grid; place-items: center; }
+  .stage { position: relative; width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; border-radius: 26px; overflow: hidden; background: #3a2e2a; box-shadow: 0 8px 0 var(--soft), 0 14px 32px var(--shadow); }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .ask { position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, .92); border-radius: 22px; padding: 8px 16px 8px 8px; max-width: calc(100% - 24px); }
+  .ask svg { width: clamp(70px, 13cqw, 120px); height: auto; flex: none; }
+  .ask b { font-size: clamp(22px, 4.2cqw, 40px); }
+  .timebar { position: absolute; left: 0; right: 0; top: 0; height: clamp(8px, 1.4cqh, 14px); background: rgba(255, 255, 255, .45); }
+  .timebar i { display: block; height: 100%; width: 100%; background: #2bb673; border-radius: 0 999px 999px 0; transition: background .3s; }
+  .timebar i.low { background: #f0524f; }
+  .yay.skip { text-shadow: 0 4px 0 #ff9f1c, 0 0 30px rgba(255, 159, 28, .8); font-size: clamp(36px, 8cqw, 80px); }
+  .ring { position: absolute; right: 14px; top: 14px; width: clamp(60px, 10cqw, 90px); aspect-ratio: 1; }
+  .score { position: absolute; right: 14px; bottom: 12px; background: rgba(255, 255, 255, .92); border-radius: 999px; padding: 6px 14px; font: 800 clamp(20px, 3.4cqw, 30px)/1.2 var(--num); }
+  .hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(58, 46, 42, .82); color: #fff; border-radius: 16px; padding: 8px 16px;
+          font-size: clamp(16px, 2.8cqw, 24px); font-weight: 800; white-space: nowrap; max-width: calc(100% - 210px); overflow: hidden; text-overflow: ellipsis; }
+  /* 裝飾按鈕：左下角直排 */
+  .decos { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(2, auto); gap: 8px; }
+  .dbtn { width: clamp(44px, min(8cqw, 11cqh), 68px); aspect-ratio: 1; border-radius: 18px; background: rgba(255, 255, 255, .92); display: grid; place-items: center; box-shadow: 0 4px 0 rgba(0, 0, 0, .15);
+          font-size: clamp(13px, 2cqw, 16px); font-weight: 800; }
+  .dbtn svg { width: 82%; height: 82%; }
+  .dbtn.off { opacity: .55; }
+  .yay { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(48px, 12cqw, 110px); font-weight: 800; color: #fff; text-shadow: 0 4px 0 #2bb673, 0 0 30px rgba(43, 182, 115, .8); pointer-events: none; }
+  .start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--paper); text-align: center; padding: 20px; }
+  .start p { margin: 0; font-size: clamp(15px, 2.6cqw, 20px); color: var(--dim); line-height: 1.6; }
+  .big { min-width: 180px; height: 74px; padding: 0 30px; border-radius: 26px; background: var(--accent); color: #fff; font-size: 30px; font-weight: 800; box-shadow: 0 6px 0 #d85a3c; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #d85a3c; }
+  .start .err { color: #d0342c; font-weight: 800; }
+
+  .info { background: #fff; border-radius: 20px; padding: 10px 14px; box-shadow: 0 4px 0 var(--soft); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 15px; }
+  .info .parts, .info .poses { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 4px 10px; border-radius: 999px; background: var(--paper); color: var(--dim); font-weight: 800; }
+  .chip.on { background: var(--good); color: #fff; }
+  .info .tech { color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .info button { padding: 6px 12px; border-radius: 12px; background: var(--soft); font-weight: 800; font-size: 15px; }
+  #nums { width: 100%; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--dim); }
+  @media (max-width: 640px) { .modes .mode { font-size: 15px; padding: 0 10px; } .hub span { display: none; } }
+</style>
+<script src="/buddy.js"></script>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <a class="hub" href="/" aria-label="回遊戲目錄"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg><span>遊戲目錄</span></a>
+    <h1>咕咕變裝秀</h1>
+    <div class="modes"><button class="mode on" data-m="sit">坐著玩</button><button class="mode" data-m="stand">站著玩</button><button class="mode" data-m="dress">裝扮</button><button class="mode" data-m="eat">吃東西</button><a class="mode link" href="/dress-up/">變裝秀</a></div>
+  </div>
+  <div class="stagewrap">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="cv"></canvas>
+      <div class="timebar" id="timebar" hidden><i id="timefill"></i></div>
+      <div class="ask" id="ask" hidden><span id="askPic"></span><b id="askText"></b></div>
+      <svg class="ring" id="ring" viewBox="0 0 100 100" hidden><circle cx="50" cy="50" r="42" fill="rgba(255,255,255,.85)"/><circle id="ringArc" cx="50" cy="50" r="42" fill="none" stroke="#2bb673" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 264" transform="rotate(-90 50 50)"/></svg>
+      <div class="score" id="score" hidden>★ 0</div>
+      <div class="hint" id="hint" hidden></div>
+      <div class="yay" id="yay" hidden>做到了！</div>
+      <div class="decos" id="decos" hidden><button class="dbtn" id="bHat" aria-label="換帽子"></button><button class="dbtn" id="bHair" aria-label="髮型"></button><button class="dbtn" id="bGlass" aria-label="眼鏡"></button><button class="dbtn" id="bNeck" aria-label="脖子"></button><button class="dbtn" id="bOutfit" aria-label="服裝"></button><button class="dbtn" id="bFace" aria-label="臉"></button><button class="dbtn" id="bHand" aria-label="手上拿的"></button><button class="dbtn" id="bFx" aria-label="特效"></button><button class="dbtn" id="bSpark" aria-label="閃亮手"></button><button class="dbtn" id="bRand" aria-label="隨機變裝"></button></div>
+      <div class="start" id="start">
+        <div id="startFace" style="width:120px;height:120px"></div>
+        <button class="big" id="bStart">開始！</button>
+        <p id="startText">按「開始」後瀏覽器會問能不能用相機，請按「允許」。<br>畫面只在這台裝置上辨識，不會錄影，也不會上傳。<br>「坐著玩」看上半身；「站著玩」請把裝置立起來、往後退，讓鏡頭看到全身。<br>想戴帽子、吃東西，到「變裝秀」。</p>
+        <p class="err" id="err" hidden></p>
+      </div>
+    </div>
+  </div>
+  <div class="info">
+    <span>看得到：</span><span class="parts" id="parts"></span>
+    <span id="posesLabel">認出來：</span><span class="poses" id="poses"></span>
+    <span class="tech" id="tech">尚未開始</span>
+    <button id="bSkip">跳過這題</button>
+    <button id="bTime">時間：10 秒</button>
+    <button id="bBones">骨架：開</button>
+    <button id="bNums">顯示數值</button>
+    <div id="nums" hidden></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ==POSE== 動作判斷（純函式，可以單獨測試）
+ * 輸入 MediaPipe 的 33 個點（x、y 是 0～1，y 往下變大）和畫面寬高比；回傳看得到的部位、量測值、每個動作有沒有做到。
+ * 用肩寬 sw 當尺規，所以離鏡頭遠近都一樣 */
+const LM = { nose: 0, eyL: 2, eyR: 5, mL: 9, mR: 10, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, li: 19, ri: 20, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
+function analyze(lms, aspect) {
+  const P = k => { const p = lms[LM[k]]; return { x: p.x * aspect, y: p.y, v: (p.visibility == null ? 1 : p.visibility) > 0.5 && p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05 }; };
+  const pt = {}; for (const k in LM) pt[k] = P(k);
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const deg = (a, b) => { const r = Math.abs(Math.atan2(a.y - b.y, a.x - b.x)) * 180 / Math.PI; return Math.min(r, 180 - r); };     // 兩點連線和水平的夾角
+  const sw = d(pt.ls, pt.rs);
+  const vis = {
+    head: pt.nose.v,
+    hands: pt.lw.v && pt.rw.v,
+    anyHand: pt.lw.v || pt.rw.v,
+    hips: pt.lh.v && pt.rh.v,
+    knees: pt.lk.v && pt.rk.v,
+    feet: pt.la.v && pt.ra.v,
+  };
+  const ok = {};
+  const m = { sw };
+  if (!(pt.ls.v && pt.rs.v) || sw < 0.03) return { vis, ok, m, sw };
+  const sy = (pt.ls.y + pt.rs.y) / 2, mx = (pt.ls.x + pt.rs.x) / 2;
+  const up = w => (sy - w.y) / sw;                     // 手腕比肩膀高多少（肩寬倍數）
+  m.upL = up(pt.lw); m.upR = up(pt.rw);
+  // 歪歪頭（兩眼連線斜）、身體歪一邊（兩肩連線斜）
+  if (pt.eyL.v && pt.eyR.v) { m.tilt = deg(pt.eyL, pt.eyR); ok.tilt = m.tilt > 14 && m.tilt < 70; }
+  m.lean = deg(pt.ls, pt.rs);
+  ok.lean = vis.head && m.lean > 12;
+  // 揮手用：手舉到肩膀以上時，手腕的左右位置（給 makeWaveDetector）
+  m.wxL = pt.lw.v && pt.lw.y < sy ? (pt.lw.x - mx) / sw : NaN;
+  m.wxR = pt.rw.v && pt.rw.y < sy ? (pt.rw.x - mx) / sw : NaN;
+  if (vis.head && vis.anyHand) {          // 至少看得到一隻手（坐得近時，放下的手常常在畫面外）
+    // 手臂直不直：肩到手腕的距離 ÷（肩到手肘＋手肘到手腕）；伸直接近 1，彎起來（摸頭）大約 0.6
+    const straight = (s, e, w) => d(s, w) / Math.max(d(s, e) + d(e, w), 1e-6);
+    m.strL = straight(pt.ls, pt.le, pt.lw); m.strR = straight(pt.rs, pt.re, pt.rw);
+    m.headL = d(pt.lw, pt.nose) / sw; m.headR = d(pt.rw, pt.nose) / sw;
+    // 舉手：手腕比鼻子高，而且手臂伸直、或離頭夠遠（彎著手舉高也算）；摸頭：手在頭旁邊（離鼻子不到 1.1 個肩寬）、手肘彎著
+    const hi = (w, str, hd) => w.v && w.y < pt.nose.y && (str > 0.75 || hd > 1.1);
+    const hiL = hi(pt.lw, m.strL, m.headL), hiR = hi(pt.rw, m.strR, m.headR);
+    const downL = !pt.lw.v || pt.lw.y > sy + 0.2 * sw, downR = !pt.rw.v || pt.rw.y > sy + 0.2 * sw;
+    // 手指要在眼睛上面（摸到頭頂），才不會和躲貓貓（遮眼睛）搞混
+    const eyeY = pt.eyL.v && pt.eyR.v ? (pt.eyL.y + pt.eyR.y) / 2 : pt.nose.y - 0.15 * sw;
+    const tip = (w, f) => (f.v ? f : w).y;
+    const nearHead = (w, f, str, hd) => w.v && hd < 1.1 && w.y < sy - 0.1 * sw && str < 0.8 && tip(w, f) < eyeY - 0.2 * sw;
+    ok.up2 = hiL && hiR;
+    ok.up1 = (hiL && downR) || (hiR && downL);
+    ok.head = nearHead(pt.lw, pt.li, m.strL, m.headL) && nearHead(pt.rw, pt.ri, m.strR, m.headR);
+    // 飛機：兩手大約在肩膀高度、往外伸直
+    const out = (w, s) => Math.abs(w.x - mx) - Math.abs(s.x - mx);
+    m.outL = out(pt.lw, pt.ls) / sw; m.outR = out(pt.rw, pt.rs) / sw;
+    ok.plane = vis.hands && Math.abs(pt.lw.y - pt.ls.y) < 0.5 * sw && Math.abs(pt.rw.y - pt.rs.y) < 0.5 * sw && m.outL > 0.85 && m.outR > 0.85;
+    // 拍拍手：兩手手腕靠在一起、在胸前
+    m.clap = d(pt.lw, pt.rw) / sw;
+    ok.clap = vis.hands && m.clap < 0.6 && pt.lw.y > pt.nose.y + 0.5 * sw && pt.lw.y < sy + 2.5 * sw;     // 在下巴以下（不然是躲貓貓）
+    // 手指（看不到手指就用手腕）
+    const fL = pt.li.v ? pt.li : pt.lw, fR = pt.ri.v ? pt.ri : pt.rw;
+    const near = (a, b) => Math.min(d(a, b), 9);
+    // 摸肩膀：左手在左肩、右手在右肩；抱抱自己：兩手交叉，摸到另一邊的肩膀
+    m.shL = Math.min(near(pt.lw, pt.ls), near(fL, pt.ls)) / sw; m.shR = Math.min(near(pt.rw, pt.rs), near(fR, pt.rs)) / sw;
+    ok.shoulders = vis.hands && m.shL < 0.55 && m.shR < 0.55 && fL.y > pt.nose.y + 0.3 * sw && fR.y > pt.nose.y + 0.3 * sw;     // 手指在鼻子以下（不然是躲貓貓）
+    m.hugL = Math.min(near(pt.lw, pt.rs), near(fL, pt.rs)) / sw; m.hugR = Math.min(near(pt.rw, pt.ls), near(fR, pt.ls)) / sw;
+    const crossed = (w, s2) => Math.sign(w.x - mx) === Math.sign(s2.x - mx) && Math.abs(w.x - mx) > 0.15 * sw;      // 手跨過身體中線，到另一邊
+    ok.hug = vis.hands && m.hugL < 0.75 && m.hugR < 0.75 && crossed(pt.lw, pt.rs) && crossed(pt.rw, pt.ls);
+    // 躲貓貓：兩手都在臉上；摸鼻子：一隻手指碰到鼻子
+    m.noseL = pt.lw.v ? d(fL, pt.nose) / sw : 9; m.noseR = pt.rw.v ? d(fR, pt.nose) / sw : 9;
+    ok.peek = vis.hands && m.noseL < 0.6 && m.noseR < 0.6 && fL.y < pt.nose.y + 0.3 * sw && fR.y < pt.nose.y + 0.3 * sw;
+    // 嘴巴（看不到就用鼻子往下一點）；手指在鼻子和嘴巴中間以上算摸鼻子，以下算吃東西
+    const mouth = pt.mL.v && pt.mR.v ? { x: (pt.mL.x + pt.mR.x) / 2, y: (pt.mL.y + pt.mR.y) / 2 } : { x: pt.nose.x, y: pt.nose.y + 0.25 * sw };
+    const midNM = (pt.nose.y + mouth.y) / 2;
+    m.mouthL = pt.lw.v ? d(fL, mouth) / sw : 9; m.mouthR = pt.rw.v ? d(fR, mouth) / sw : 9;
+    ok.nose = ((m.noseL < 0.4 && fL.y <= midNM) || (m.noseR < 0.4 && fR.y <= midNM)) && !ok.peek;
+    ok.eat = ((m.mouthL < 0.4 && fL.y > midNM) || (m.mouthR < 0.4 && fR.y > midNM)) && !ok.peek;
+  }
+  if (vis.hips && vis.knees && vis.feet) {
+    const thigh = ((pt.lk.y - pt.lh.y) + (pt.rk.y - pt.rh.y)) / 2, shin = ((pt.la.y - pt.lk.y) + (pt.ra.y - pt.rk.y)) / 2;
+    m.squat = thigh / Math.max(shin, 0.01);
+    ok.squat = m.squat < 0.45;
+    const leg = ((pt.la.y - pt.lh.y) + (pt.ra.y - pt.rh.y)) / 2;
+    m.foot = Math.abs(pt.la.y - pt.ra.y) / Math.max(leg, 0.01);
+    ok.onefoot = m.foot > 0.16 && !ok.squat;
+    m.lift = pt.la.y < pt.ra.y - 0.1 * leg ? 1 : pt.ra.y < pt.la.y - 0.1 * leg ? -1 : 0;     // 哪一隻腳抬起來（原地踏步用）
+    const hw = d(pt.lh, pt.rh);
+    m.feetApart = Math.abs(pt.la.x - pt.ra.x) / Math.max(hw, 0.01);
+    ok.star = vis.hands && pt.lw.y < sy && pt.rw.y < sy && Math.abs(pt.lw.x - pt.rw.x) > 2.2 * sw && m.feetApart > 1.8;
+    m.hipY = (pt.lh.y + pt.rh.y) / 2;
+    m.torso = m.hipY - sy;
+  }
+  // 彎腰摸腳尖：不用看到腳（彎腰時頭和身體常把膝蓋、腳擋住）。
+  // 手低過屁股，而且「上半身彎下來（肩膀和腰的高度差變小）」或「手低過膝蓋」；一隻手摸到就算
+  if (vis.anyHand) {
+    const hipY = (pt.lh.y + pt.rh.y) / 2;           // 腰被擋住時，MediaPipe 還是會估一個位置
+    m.bendT = (hipY - sy) / sw;                     // 站直大約 1.5，彎腰會變小
+    const kneeY = pt.lk.v || pt.rk.v ? Math.min(pt.lk.v ? pt.lk.y : 9, pt.rk.v ? pt.rk.y : 9) : null;
+    const low = w => w.v && w.y > hipY + 0.1 * sw && (m.bendT < 1.0 || (kneeY != null && w.y > kneeY));
+    ok.toes = low(pt.lw) || low(pt.rw);
+  }
+  // 雙手叉腰：不用看到腰（手放在腰上常常把腰遮住）。
+  // 看的是叉腰的形狀：手腕在腰的高度、手肘比手腕更往外撐、手臂彎著
+  if (vis.hands && pt.le.v && pt.re.v) {
+    const waist = w => (w.y - sy) / sw;                                   // 手腕比肩膀低多少（肩寬倍數）
+    const flare = (e, w) => (Math.abs(e.x - mx) - Math.abs(w.x - mx)) / sw; // 手肘比手腕往外多少
+    const bend = (s2, e, w) => d(s2, w) / Math.max(d(s2, e) + d(e, w), 1e-6);
+    m.waistL = waist(pt.lw); m.waistR = waist(pt.rw);
+    m.flareL = flare(pt.le, pt.lw); m.flareR = flare(pt.re, pt.rw);
+    m.bendL = bend(pt.ls, pt.le, pt.lw); m.bendR = bend(pt.rs, pt.re, pt.rw);
+    const side = w => Math.abs(w.x - mx) / sw;                             // 手腕在身體兩側（不是在中間拍手）
+    const akimbo = (wa, fl, bd, sd) => wa > 0.8 && wa < 2.4 && fl > 0.12 && bd < 0.95 && sd > 0.3;
+    ok.hips = akimbo(m.waistL, m.flareL, m.bendL, side(pt.lw)) && akimbo(m.waistR, m.flareR, m.bendR, side(pt.rw));
+  }
+  return { vis, ok, m, sw };
+}
+/* 跳一下：腰的高度突然比平常高一截（平常的高度用最近一秒的中位數） */
+function makeJumpDetector() {
+  const hist = [];
+  return (t, hipY, torso) => {
+    if (hipY == null || !(torso > 0)) { hist.length = 0; return false; }
+    hist.push([t, hipY]);
+    while (hist.length && t - hist[0][0] > 1200) hist.shift();
+    if (hist.length < 6) return false;
+    const ys = hist.map(h => h[1]).sort((a, b) => a - b), base = ys[Math.floor(ys.length / 2)];
+    return base - hipY > 0.22 * torso;
+  };
+}
+/* 揮揮手：舉起來的手在 1.8 秒內左右來回（轉向 2 次以上，每次至少 0.25 個肩寬） */
+function makeWaveDetector() {
+  const H = { L: [], R: [] };
+  const turns = h => {
+    let ext = h[0][1], dir = 0, n = 0;
+    for (const [, x] of h) {
+      if (dir >= 0 && x < ext - 0.25) { if (dir > 0) n++; dir = -1; ext = x; }
+      else if (dir <= 0 && x > ext + 0.25) { if (dir < 0) n++; dir = 1; ext = x; }
+      else if ((dir > 0 && x > ext) || (dir < 0 && x < ext)) ext = x;
+    }
+    return n;
+  };
+  return (t, xl, xr) => {
+    let best = 0;
+    for (const [k, x] of [["L", xl], ["R", xr]]) {
+      const h = H[k];
+      if (!isFinite(x)) { h.length = 0; continue; }
+      h.push([t, x]);
+      while (h.length && t - h[0][0] > 1800) h.shift();
+      if (h.length > 4) best = Math.max(best, turns(h));
+    }
+    return best >= 2;
+  };
+}
+/* 原地踏步：4 秒內左右腳輪流抬起 3 次 */
+function makeMarchDetector() {
+  let last = 0, lifts = [];
+  return (t, lift) => {
+    if (!isFinite(lift)) { lifts = []; last = 0; return false; }
+    if (lift !== 0 && lift !== last) { lifts.push(t); last = lift; }
+    lifts = lifts.filter(x => t - x < 4000);
+    return lifts.length >= 3;
+  };
+}
+/* ==END POSE== */
+
+/* ===== 動作清單（小圖：用咕咕頭的火柴人示範） ===== */
+const figure = (lines, head = [50, 16], extra = "") => `<svg viewBox="0 0 100 100" aria-hidden="true">${extra}<g stroke="#ff9f1c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">${lines.map(l => `<polyline points="${l.map(p => p.join(",")).join(" ")}"/>`).join("")}</g><circle cx="${head[0]}" cy="${head[1]}" r="10" fill="#ffd93d" stroke="#3a2e2a" stroke-width="3"/><circle cx="${head[0] - 3.5}" cy="${head[1] - 1}" r="1.8" fill="#3a2e2a"/><circle cx="${head[0] + 3.5}" cy="${head[1] - 1}" r="1.8" fill="#3a2e2a"/><path d="M${head[0] - 3} ${head[1] + 3}h6l-3 4z" fill="#ff9f1c"/></svg>`;
+const body = [[50, 27], [50, 58]], legs = [[[50, 58], [41, 92]], [[50, 58], [59, 92]]], armsDown = [[[50, 33], [38, 58]], [[50, 33], [62, 58]]];
+const HEAD_HANDS = ["head", "hands"], HEAD_HAND = ["head", "anyHand"], FULL = ["hips", "knees", "feet"];
+/* modes：在哪個玩法出現；needs：要看得到哪些部位；instant：做到一下就算（不用停住） */
+const POSES = {
+  up2: { name: "舉起雙手", say: "舉起雙手，舉高高！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [34, 4]], [[50, 33], [66, 4]], ...legs]) },
+  up1: { name: "舉起一隻手", say: "舉起一隻手！", modes: ["sit"], needs: HEAD_HAND, pic: figure([body, [[50, 33], [34, 4]], [[50, 33], [62, 58]], ...legs]) },
+  plane: { name: "像飛機一樣", say: "張開雙手，像飛機一樣！", modes: ["sit", "stand"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [10, 33]], [[50, 33], [90, 33]], ...legs]) },
+  clap: { name: "拍拍手", say: "兩隻手合起來，拍拍手！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [36, 46], [49, 40]], [[50, 33], [64, 46], [51, 40]], ...legs]) },
+  head: { name: "摸摸頭", say: "兩隻手摸摸頭！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [30, 24], [42, 8]], [[50, 33], [70, 24], [58, 8]], ...legs]) },
+  tilt: { name: "歪歪頭", say: "頭歪一邊，歪歪頭！", modes: ["sit"], needs: ["head"], pic: figure([body, ...armsDown, ...legs], [58, 17], `<path d="M70 6 q8 8 2 18" stroke="#8a7768" stroke-width="3" fill="none" stroke-linecap="round"/>`) },
+  lean: { name: "身體歪一邊", say: "身體歪一邊，像小樹被風吹！", modes: ["sit"], needs: ["head"], pic: figure([[[50, 58], [62, 30]], [[61, 34], [46, 54]], [[61, 34], [78, 52]], ...legs], [66, 19], `<path d="M14 20 h14 M10 30 h18 M14 40 h12" stroke="#5ad1f5" stroke-width="4" stroke-linecap="round"/>`) },
+  shoulders: { name: "摸肩膀", say: "兩隻手摸摸肩膀！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [34, 48], [42, 32]], [[50, 33], [66, 48], [58, 32]], ...legs]) },
+  hug: { name: "抱抱自己", say: "兩隻手交叉，抱抱自己！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [36, 44], [62, 34]], [[50, 33], [64, 44], [38, 34]], ...legs], [50, 16], `<path d="M80 10c-4-6-12-2-8 4l8 8 8-8c4-6-4-10-8-4z" fill="#ff8fb8"/>`) },
+  nose: { name: "摸鼻子", say: "用手指摸摸鼻子！", modes: ["sit"], needs: HEAD_HAND, pic: figure([body, [[50, 33], [36, 42], [48, 20]], [[50, 33], [62, 58]], ...legs]) },
+  peek: { name: "躲貓貓", say: "兩隻手遮住眼睛，躲貓貓！", modes: ["sit"], needs: HEAD_HANDS, pic: figure([body, [[50, 33], [32, 34], [44, 15]], [[50, 33], [68, 34], [56, 15]], ...legs]) },
+  wave: { name: "揮揮手", say: "舉起手，揮揮手說你好！", modes: ["sit", "stand"], needs: HEAD_HAND, instant: true, pic: figure([body, [[50, 33], [66, 22], [70, 6]], [[50, 33], [38, 58]], ...legs], [50, 16], `<path d="M80 4 q8 6 4 14 M86 0 q10 8 5 20" stroke="#8a7768" stroke-width="3" fill="none" stroke-linecap="round"/>`) },
+  squat: { name: "蹲下來", say: "蹲下來，變小小！", modes: ["stand"], needs: FULL, pic: figure([[[50, 40], [50, 66]], [[50, 47], [30, 58]], [[50, 47], [70, 58]], [[50, 66], [34, 72], [38, 92]], [[50, 66], [66, 72], [62, 92]]], [50, 29]) },
+  onefoot: { name: "單腳站", say: "單腳站，像紅鶴一樣！", modes: ["stand"], needs: FULL, pic: figure([body, [[50, 33], [24, 42]], [[50, 33], [76, 42]], [[50, 58], [47, 92]], [[50, 58], [66, 68], [56, 80]]]) },
+  jump: { name: "跳一下", say: "跳一下！", modes: ["stand"], needs: FULL, instant: true, pic: figure([[[50, 20], [50, 50]], [[50, 26], [30, 12]], [[50, 26], [70, 12]], [[50, 50], [40, 64], [44, 78]], [[50, 50], [60, 64], [56, 78]]], [50, 9], `<path d="M20 96h60" stroke="#8a7768" stroke-width="4" stroke-linecap="round"/><path d="M26 86v-8M74 86v-8" stroke="#8a7768" stroke-width="3" stroke-linecap="round"/>`) },
+  star: { name: "大字形", say: "手腳張開，變成大字！", modes: ["stand"], needs: [...FULL, "hands"], pic: figure([body, [[50, 33], [18, 8]], [[50, 33], [82, 8]], [[50, 58], [24, 92]], [[50, 58], [76, 92]]]) },
+  eat: { name: "假裝吃東西", say: "假裝吃東西，手放到嘴巴，啊嗚！", modes: ["sit"], needs: HEAD_HAND, pic: figure([body, [[50, 33], [36, 42], [47, 23]], [[50, 33], [62, 58]], ...legs], [50, 16], `<circle cx="57" cy="24" r="7" fill="#ff4d4d" stroke="#3a2e2a" stroke-width="2.5"/><path d="M57 17 q2 -4 5 -5" stroke="#2bb673" stroke-width="2.5" fill="none"/>`) },
+  hips: { name: "雙手叉腰", say: "兩隻手放在腰上，叉腰！", modes: ["stand"], needs: ["hands"], pic: figure([body, [[50, 33], [32, 46], [46, 58]], [[50, 33], [68, 46], [54, 58]], ...legs]) },
+  toes: { name: "摸腳尖", say: "彎下腰，摸摸腳尖！", modes: ["stand"], needs: ["anyHand"], pic: figure([[[52, 52], [46, 92]], [[52, 52], [58, 92]], [[52, 52], [30, 66]], [[34, 64], [40, 90]], [[34, 64], [46, 88]]], [24, 72]) },
+  march: { name: "原地踏步", say: "原地踏步，一二一二！", modes: ["stand"], needs: FULL, instant: true, pic: figure([body, [[50, 33], [38, 50]], [[50, 33], [62, 22]], [[50, 58], [41, 92]], [[50, 58], [64, 66], [60, 82]]], [50, 16], `<path d="M20 96h60" stroke="#8a7768" stroke-width="4" stroke-linecap="round"/>`) },
+};
+const PARTS = [["head", "頭"], ["hands", "手"], ["hips", "腰"], ["knees", "膝蓋"], ["feet", "腳"]];
+
+/* ===== 聲音 ===== */
+let ac = null;
+function audio() { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) { ac = null; } return ac; }
+function tone(notes) {
+  const a = audio(); if (!a) return;
+  let t = a.currentTime + 0.01;
+  for (const [f, d, v] of notes) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02); t += d * 0.85; }
+}
+const sGood = () => tone([[523, .12, .2], [659, .12, .2], [784, .12, .2], [1047, .3, .22]]);
+const sTick = () => tone([[880, .05, .08]]);
+let curUtter = null;
+function say(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-TW"; u.rate = 1.05; u.pitch = 1.15;
+    const vs = speechSynthesis.getVoices(), v = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang));
+    if (v) u.voice = v;
+    curUtter = u;
+    setTimeout(() => speechSynthesis.speak(u), 60);
+  } catch (e) { /* 不支援就算了 */ }
+}
+
+/* ===== 裝飾：帽子、眼鏡（用「小雞的家」買的）、閃亮手 =====
+ * 帽子和眼鏡的圖是畫在咕咕身上的座標（咕咕頭頂在 y=56、兩眼在 (78,108)、(122,108)），
+ * 換算到孩子臉上：兩眼的距離 E 當尺規，帽子戴在兩眼中間往上約 1.45E，頭寬大約 2.4E。
+ * 脖子的東西：咕咕領口在 (100,150)，換算到兩肩中間往上一點；寬度約 0.85 個肩寬 */
+const TUFT = { id: "tuft", name: "小雞毛", svg: `<path d="M92 60 q-6 -20 8 -22 q-2 10 4 12 q6 -16 18 -9 q-12 4 -12 20z" fill="#ffd93d" stroke="#3a2e2a" stroke-width="5" stroke-linejoin="round"/>` };
+const DKEY = "move-v1";
+let deco = { hat: undefined, glasses: undefined, neck: undefined, face: undefined, hand: undefined, fx: undefined, hair: undefined, outfit: undefined, sparkle: true, bones: false, time: 10 };
+try { Object.assign(deco, JSON.parse(localStorage.getItem(DKEY) || "{}")); } catch (e) { /* 用預設 */ }
+function saveDeco() { try { localStorage.setItem(DKEY, JSON.stringify(deco)); } catch (e) { /* 存不了也沒關係 */ } }
+const SK = `stroke="#3a2e2a" stroke-width="5" stroke-linejoin="round"`;
+const starP = (cx, cy, r) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; return `${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`; }).join(" ");
+const HATS_X = [
+  { id: "catears", name: "貓耳朵", svg: `<path d="M44 74 L52 18 L90 52 Z" fill="#9aa3ad" ${SK}/><path d="M56 34 L80 54 L58 62 Z" fill="#ff8fb8"/><path d="M156 74 L148 18 L110 52 Z" fill="#9aa3ad" ${SK}/><path d="M144 34 L120 54 L142 62 Z" fill="#ff8fb8"/>` },
+  { id: "bearears", name: "小熊耳朵", svg: `<circle cx="50" cy="52" r="22" fill="#a8693a" ${SK}/><circle cx="50" cy="54" r="11" fill="#e8b48a"/><circle cx="150" cy="52" r="22" fill="#a8693a" ${SK}/><circle cx="150" cy="54" r="11" fill="#e8b48a"/>` },
+  { id: "unicorn", name: "獨角獸", svg: `<path d="M86 62 L100 -6 L114 62 Z" fill="#ffe27a" ${SK}/><path d="M90 46 L110 40 M93 30 L107 25 M96 14 L104 11" stroke="#ff9f1c" stroke-width="4" stroke-linecap="round"/><circle cx="66" cy="58" r="9" fill="#ff8fb8" ${SK}/><circle cx="134" cy="58" r="9" fill="#a066e8" ${SK}/><circle cx="78" cy="50" r="6" fill="#5ad1f5" stroke="#3a2e2a" stroke-width="3"/>` },
+  { id: "santa", name: "聖誕帽", svg: `<path d="M58 62 Q66 6 128 14 L156 44 L138 58 Z" fill="#ff4d4d" ${SK}/><circle cx="158" cy="46" r="12" fill="#fff" ${SK}/><rect x="48" y="52" width="104" height="20" rx="10" fill="#fff" ${SK}/>` },
+  { id: "halo", name: "天使光環", svg: `<ellipse cx="100" cy="14" rx="42" ry="11" fill="none" stroke="#3a2e2a" stroke-width="13"/><ellipse cx="100" cy="14" rx="42" ry="11" fill="none" stroke="#ffd93d" stroke-width="7"/>` },
+  { id: "fire", name: "消防帽", svg: `<path d="M58 64 Q58 14 100 14 Q142 14 142 64 Z" fill="#ff4d4d" ${SK}/><path d="M36 64 Q100 76 164 64 L166 74 Q100 88 34 74 Z" fill="#d93636" ${SK}/><polygon points="${starP(100, 40, 15)}" fill="#ffd93d" stroke="#3a2e2a" stroke-width="3" stroke-linejoin="round"/>` },
+  { id: "frog", name: "青蛙眼睛", svg: `<circle cx="66" cy="44" r="22" fill="#5cc96b" ${SK}/><circle cx="134" cy="44" r="22" fill="#5cc96b" ${SK}/><circle cx="66" cy="44" r="12" fill="#fff"/><circle cx="134" cy="44" r="12" fill="#fff"/><circle cx="68" cy="46" r="6" fill="#3a2e2a"/><circle cx="132" cy="46" r="6" fill="#3a2e2a"/><path d="M62 64 Q100 74 138 64" fill="none" stroke="#5cc96b" stroke-width="10" stroke-linecap="round"/>` },
+];
+const GLASSES_X = [
+  { id: "mask", name: "超人面具", svg: `<path fill-rule="evenodd" d="M46 100 Q58 84 80 92 Q100 100 120 92 Q142 84 154 100 Q152 126 126 124 Q110 122 100 112 Q90 122 74 124 Q48 126 46 100 Z M66 106 a12 8 0 1 0 24 0 a12 8 0 1 0 -24 0 Z M110 106 a12 8 0 1 0 24 0 a12 8 0 1 0 -24 0 Z" fill="#3a7bff" ${SK}/>` },
+  { id: "googly", name: "搞笑大眼睛", svg: `<circle cx="78" cy="106" r="19" fill="#fff" ${SK}/><circle cx="122" cy="106" r="19" fill="#fff" ${SK}/><circle cx="84" cy="112" r="8" fill="#3a2e2a"/><circle cx="116" cy="100" r="8" fill="#3a2e2a"/>` },
+  { id: "goggles", name: "潛水鏡", svg: `<path d="M22 106 H54 M146 106 H178" stroke="#ff9f1c" stroke-width="8" stroke-linecap="round"/><rect x="52" y="90" width="96" height="34" rx="15" fill="#5ad1f5" fill-opacity=".45" ${SK}/><path d="M100 92 V122" stroke="#3a2e2a" stroke-width="4"/><path d="M60 98 l10 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/>` },
+  { id: "monocle", name: "偵探單片眼鏡", svg: `<circle cx="122" cy="108" r="18" fill="#fff" fill-opacity=".25" ${SK}/><path d="M138 116 Q150 140 140 166" fill="none" stroke="#ffd93d" stroke-width="3"/>` },
+];
+const NECK_X = [
+  { id: "medal", name: "金牌", svg: `<path d="M76 136 L100 176 L124 136" fill="none" stroke="#3a7bff" stroke-width="12" stroke-linejoin="round"/><path d="M84 136 L100 168 L116 136" fill="none" stroke="#ff4d4d" stroke-width="5"/><circle cx="100" cy="184" r="16" fill="#ffd93d" ${SK}/><polygon points="${starP(100, 184, 8)}" fill="#ff9f1c"/>` },
+  { id: "lei", name: "夏威夷花環", svg: [[44, 140], [58, 152], [74, 160], [91, 165], [109, 165], [126, 160], [142, 152], [156, 140]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="10" fill="${["#ff8fb8", "#ffd93d", "#a066e8", "#ff7a59"][i % 4]}" stroke="#3a2e2a" stroke-width="3"/><circle cx="${x}" cy="${y}" r="3.5" fill="#fff"/>`).join("") },
+  { id: "tie", name: "領帶", svg: `<path d="M92 144 h16 l-4 12 h-8 z" fill="#3a7bff" ${SK}/><path d="M96 156 h8 l9 40 -13 12 -13 -12 z" fill="#3a7bff" ${SK}/><path d="M98 170 l8 6 M96 184 l10 7" stroke="#ffd93d" stroke-width="4" stroke-linecap="round"/>` },
+];
+/* --- 更多帽子 --- */
+HATS_X.push(
+  { id: "tiara", name: "公主皇冠", svg: `<path d="M60 66 L64 38 L80 52 L90 28 L100 46 L110 28 L120 52 L136 38 L140 66 Z" fill="#ffd93d" ${SK}/><circle cx="100" cy="54" r="7" fill="#ff4d8d" stroke="#3a2e2a" stroke-width="2.5"/><circle cx="80" cy="58" r="4.5" fill="#5ad1f5"/><circle cx="120" cy="58" r="4.5" fill="#5ad1f5"/>` },
+  { id: "pirate", name: "海盜帽", svg: `<path d="M34 64 Q100 -6 166 64 Q100 50 34 64 Z" fill="#3a2e2a" ${SK}/><circle cx="100" cy="36" r="9" fill="#fff"/><circle cx="96" cy="35" r="2.2" fill="#3a2e2a"/><circle cx="104" cy="35" r="2.2" fill="#3a2e2a"/><path d="M88 50 L112 40 M88 40 L112 50" stroke="#fff" stroke-width="4" stroke-linecap="round"/>` },
+  { id: "cowboy", name: "牛仔帽", svg: `<path d="M18 60 Q100 84 182 60 Q162 50 140 56 L132 20 Q100 6 68 20 L60 56 Q38 50 18 60 Z" fill="#a8693a" ${SK}/><path d="M62 46 Q100 56 138 46" stroke="#ff4d4d" stroke-width="7" fill="none"/>` },
+  { id: "dinospike", name: "恐龍刺", svg: `<path d="M50 68 L60 36 L72 60 L86 20 L100 56 L114 20 L128 60 L140 36 L150 68 Z" fill="#5cc96b" ${SK}/>` },
+  { id: "pumpkin", name: "南瓜帽", svg: `<ellipse cx="100" cy="40" rx="54" ry="30" fill="#ff9f1c" ${SK}/><path d="M78 14 Q68 40 78 68 M100 10 V70 M122 14 Q132 40 122 68" stroke="#d97a10" stroke-width="4" fill="none"/><path d="M98 12 Q98 -2 112 -4" stroke="#2bb673" stroke-width="7" fill="none" stroke-linecap="round"/>` },
+  { id: "cakehat", name: "生日蛋糕帽", svg: `<rect x="62" y="30" width="76" height="36" rx="7" fill="#ffd3b0" ${SK}/><path d="M62 42 Q75 52 88 42 Q100 52 112 42 Q125 52 138 42" stroke="#ff8fb8" stroke-width="8" fill="none" stroke-linecap="round"/>${[80, 100, 120].map((x, i) => `<rect x="${x - 3}" y="8" width="6" height="22" rx="2" fill="${["#5ad1f5", "#ff8fb8", "#2bb673"][i]}" stroke="#3a2e2a" stroke-width="2"/><path d="M${x} 0 q5 6 0 8 q-5 -2 0 -8z" fill="#ff9f1c"/>`).join("")}` },
+  { id: "butterfly", name: "蝴蝶髮飾", svg: `<ellipse cx="116" cy="36" rx="17" ry="11" transform="rotate(-30 116 36)" fill="#a066e8" ${SK}/><ellipse cx="148" cy="36" rx="17" ry="11" transform="rotate(30 148 36)" fill="#a066e8" ${SK}/><ellipse cx="118" cy="54" rx="10" ry="7" transform="rotate(20 118 54)" fill="#ff8fb8" ${SK}/><ellipse cx="146" cy="54" rx="10" ry="7" transform="rotate(-20 146 54)" fill="#ff8fb8" ${SK}/><path d="M132 30 V62" stroke="#3a2e2a" stroke-width="5" stroke-linecap="round"/>` },
+);
+/* --- 動物頭套：一圈圍住臉（臉的位置 (100,145)，中間挖空） --- */
+const HOOD_BOX = [-40, -30, 280, 330], HOOD_ICON = "0 26 200 230";
+const ring = c => `<path fill-rule="evenodd" d="M100 44 a80 96 0 1 0 0.01 0 Z M100 71 a60 74 0 1 1 -0.01 0 Z" fill="${c}" ${SK}/>`;
+const mane = Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, x = 100 + Math.cos(a) * 92, y = 140 + Math.sin(a) * 108; return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="22" ry="32" transform="rotate(${(a * 180 / Math.PI + 90).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${i % 2 ? "#c96a1a" : "#e8902a"}" stroke="#3a2e2a" stroke-width="4"/>`; }).join("");
+HATS_X.push(
+  { id: "lion", name: "獅子帽", box: HOOD_BOX, iconVB: "-20 0 240 280", svg: `${mane}${ring("#f2c36b")}<circle cx="52" cy="60" r="16" fill="#f2c36b" ${SK}/><circle cx="148" cy="60" r="16" fill="#f2c36b" ${SK}/><circle cx="52" cy="60" r="7" fill="#c96a1a"/><circle cx="148" cy="60" r="7" fill="#c96a1a"/>` },
+  { id: "tigerhood", name: "老虎帽", box: HOOD_BOX, iconVB: HOOD_ICON, svg: `<circle cx="50" cy="58" r="17" fill="#ff9f1c" ${SK}/><circle cx="150" cy="58" r="17" fill="#ff9f1c" ${SK}/><circle cx="50" cy="58" r="8" fill="#fff4e0"/><circle cx="150" cy="58" r="8" fill="#fff4e0"/>${ring("#ff9f1c")}<path d="M100 46 V60 M84 48 L88 62 M116 48 L112 62 M28 120 L40 124 M26 150 L40 150 M172 120 L160 124 M174 150 L160 150" stroke="#3a2e2a" stroke-width="6" stroke-linecap="round"/>` },
+  { id: "pandahood", name: "熊貓帽", box: HOOD_BOX, iconVB: HOOD_ICON, svg: `<circle cx="48" cy="56" r="20" fill="#3a2e2a"/><circle cx="152" cy="56" r="20" fill="#3a2e2a"/>${ring("#fff")}` },
+  { id: "chickhood", name: "小雞帽", box: HOOD_BOX, iconVB: "0 0 200 256", svg: `<path d="M92 50 q-6 -24 8 -28 q-2 12 4 14 q6 -20 20 -12 q-14 6 -14 26z" fill="#ffd93d" ${SK}/>${ring("#ffd93d")}<ellipse cx="34" cy="160" rx="10" ry="20" fill="#ffc21a" ${SK}/><ellipse cx="166" cy="160" rx="10" ry="20" fill="#ffc21a" ${SK}/>` },
+  { id: "dinohood", name: "恐龍帽", box: HOOD_BOX, iconVB: "0 0 200 256", svg: `<path d="M62 56 L70 24 L84 48 L100 10 L116 48 L130 24 L138 56 Z" fill="#ffd93d" ${SK}/>${ring("#5cc96b")}<circle cx="40" cy="104" r="5" fill="#3d9a4a"/><circle cx="160" cy="104" r="5" fill="#3d9a4a"/><circle cx="30" cy="150" r="6" fill="#3d9a4a"/><circle cx="170" cy="150" r="6" fill="#3d9a4a"/>` },
+);
+/* --- 更多眼鏡 --- */
+GLASSES_X.push(
+  { id: "3d", name: "3D 眼鏡", svg: `<path d="M56 102 L34 98 M144 102 L166 98 M96 106 H104" ${SK}/><rect x="56" y="94" width="40" height="26" rx="5" fill="#ff4d4d" fill-opacity=".6" ${SK}/><rect x="104" y="94" width="40" height="26" rx="5" fill="#3a7bff" fill-opacity=".6" ${SK}/>` },
+  { id: "rainbowglass", name: "彩虹眼鏡", svg: [78, 122].map(x => ["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"].map((c, i) => `<circle cx="${x}" cy="108" r="${19 - i * 3.5}" fill="none" stroke="${c}" stroke-width="3.5"/>`).join("")).join("") + `<path d="M97 104 Q100 100 103 104" fill="none" ${SK}/>` },
+  { id: "bfglass", name: "蝴蝶眼鏡", svg: `<path d="M98 106 Q86 84 58 90 Q48 112 64 126 Q86 128 98 110 Z" fill="#ff8fb8" fill-opacity=".65" ${SK}/><path d="M102 106 Q114 84 142 90 Q152 112 136 126 Q114 128 102 110 Z" fill="#ff8fb8" fill-opacity=".65" ${SK}/>` },
+);
+/* --- 更多脖子 --- */
+NECK_X.push(
+  { id: "bell", name: "鈴鐺項圈", svg: `<path d="M44 140 Q100 168 156 140" stroke="#ff4d4d" stroke-width="11" fill="none" stroke-linecap="round"/><circle cx="100" cy="168" r="12" fill="#ffd93d" ${SK}/><path d="M90 170 H110" stroke="#3a2e2a" stroke-width="3"/><circle cx="100" cy="175" r="2.5" fill="#3a2e2a"/>` },
+  { id: "pearls", name: "珍珠項鍊", svg: Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (0.12 + 0.76 * i / 12), x = 100 - Math.cos(a) * 62, y = 136 + Math.sin(a) * 30; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="#fff" stroke="#9aa3ad" stroke-width="2"/>`; }).join("") },
+  { id: "bib", name: "圍兜兜", svg: `<path d="M66 146 Q100 162 134 146 L138 190 Q100 210 62 190 Z" fill="#fff" ${SK}/><path d="M62 190 Q100 210 138 190" fill="none" stroke="#ff8fb8" stroke-width="6"/><path d="M100 186 C88 176 90 166 100 170 C110 166 112 176 100 186 Z" fill="#ff4d6d"/>` },
+);
+/* --- 髮型：和帽子同一套座標，中間挖空（臉在 (100,145)） --- */
+const HAIR_BOX = [-40, -30, 280, 330], HAIR_ICON = "0 20 200 280";
+const FACE_HOLE = "M100 69 a62 76 0 1 1 -0.01 0 Z";
+const HAIRS = [
+  { id: "longgold", name: "公主長髮", box: HAIR_BOX, iconVB: HAIR_ICON, svg: `<path fill-rule="evenodd" d="M100 40 C40 40 24 100 26 160 C28 220 22 260 30 290 L80 290 C70 250 72 238 76 226 L124 226 C128 238 130 250 120 290 L170 290 C178 260 172 220 174 160 C176 100 160 40 100 40 Z ${FACE_HOLE}" fill="#f5c542" ${SK}/><path d="M50 92 Q60 62 100 60 Q140 62 150 92 Q132 78 120 94 Q108 76 96 92 Q84 76 72 94 Q62 80 50 92 Z" fill="#f5c542" ${SK}/>` },
+  { id: "pigtails", name: "雙馬尾", box: HAIR_BOX, iconVB: HAIR_ICON, svg: `<ellipse cx="22" cy="160" rx="22" ry="48" transform="rotate(14 22 160)" fill="#6b4226" ${SK}/><ellipse cx="178" cy="160" rx="22" ry="48" transform="rotate(-14 178 160)" fill="#6b4226" ${SK}/><path fill-rule="evenodd" d="M100 46 C48 46 34 96 38 150 L44 150 C40 100 60 74 100 74 C140 74 160 100 156 150 L162 150 C166 96 152 46 100 46 Z" fill="#6b4226" ${SK}/><circle cx="36" cy="116" r="9" fill="#ff8fb8" ${SK}/><circle cx="164" cy="116" r="9" fill="#ff8fb8" ${SK}/>` },
+  { id: "afro", name: "爆炸頭", box: HAIR_BOX, iconVB: HAIR_ICON, svg: Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (0.85 + 1.3 * i / 12), x = 100 + Math.cos(a) * 92, y = 128 + Math.sin(a) * 88; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="30" fill="#4a3426" stroke="#2a1e18" stroke-width="3"/>`; }).join("") },
+  { id: "mohawk", name: "龐克頭", svg: `<path d="M78 76 L74 18 L90 50 L94 0 L104 46 L112 2 L118 50 L132 20 L124 76 Z" fill="#ff4d8d" ${SK}/><path d="M88 66 L92 30 L100 52 L108 28 L114 66 Z" fill="#a066e8"/>` },
+  { id: "bun", name: "丸子頭", svg: `<path d="M40 112 Q36 48 100 44 Q164 48 160 112 Q150 74 100 70 Q50 74 40 112 Z" fill="#6b4226" ${SK}/><circle cx="100" cy="28" r="26" fill="#6b4226" ${SK}/><path d="M78 44 Q100 54 122 44" stroke="#ff8fb8" stroke-width="7" fill="none" stroke-linecap="round"/>` },
+  { id: "curly", name: "捲捲頭", box: HAIR_BOX, iconVB: HAIR_ICON, svg: Array.from({ length: 17 }, (_, i) => { const a = Math.PI * (0.8 + 1.4 * i / 16), x = 100 + Math.cos(a) * 76, y = 138 + Math.sin(a) * 90; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="17" fill="#c97a3a" stroke="#3a2e2a" stroke-width="3"/>`; }).join("") },
+];
+/* --- 服裝：穿在肩膀和身上（脖子那一套座標：領口 (100,150)、兩肩約 (29,167)(171,167)） --- */
+const OUT_BOX = [-60, 100, 320, 320], OUT_ICON = "-10 140 220 200";
+const round = `M8 186 Q20 162 66 154 Q100 184 134 154 Q180 162 192 186 L184 420 L16 420 Z`;
+const vneck = `M8 186 Q20 162 70 154 L100 196 L130 154 Q180 162 192 186 L184 420 L16 420 Z`;
+const OUTFITS = [
+  { id: "princess", name: "公主裝", svg: `<path d="${round}" fill="#ff9ec4" ${SK}/><circle cx="20" cy="176" r="28" fill="#ffc2dc" ${SK}/><circle cx="180" cy="176" r="28" fill="#ffc2dc" ${SK}/><path d="M66 154 Q100 184 134 154" stroke="#ffd93d" stroke-width="7" fill="none"/><path d="M100 214 L80 202 L80 228 Z M100 214 L120 202 L120 228 Z" fill="#ff4d8d" ${SK}/><circle cx="100" cy="214" r="6" fill="#ffd93d" stroke="#3a2e2a" stroke-width="2"/>${[[60, 250], [140, 250], [80, 300], [120, 300], [100, 340]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#fff"/>`).join("")}` },
+  { id: "prince", name: "王子裝", svg: `<path d="${vneck}" fill="#3a5bd9" ${SK}/><path d="M70 154 L100 196 L130 154 Z" fill="#fff" ${SK}/><path d="M40 182 L56 172 L172 372 L156 384 Z" fill="#ff4d4d"/><rect x="2" y="162" width="44" height="16" rx="5" fill="#ffd93d" ${SK}/><rect x="154" y="162" width="44" height="16" rx="5" fill="#ffd93d" ${SK}/><path d="M6 178 v10 M14 178 v10 M22 178 v10 M30 178 v10 M38 178 v10 M162 178 v10 M170 178 v10 M178 178 v10 M186 178 v10 M194 178 v10" stroke="#ffd93d" stroke-width="3"/>${[222, 256, 290].map(y => `<circle cx="100" cy="${y}" r="7" fill="#ffd93d" stroke="#3a2e2a" stroke-width="2.5"/>`).join("")}` },
+  { id: "hero", name: "英雄裝", svg: `<path d="${round}" fill="#3a7bff" ${SK}/><path d="M8 186 Q20 162 66 154 L62 178 Q30 182 16 206 Z" fill="#ff4d4d" ${SK}/><path d="M192 186 Q180 162 134 154 L138 178 Q170 182 184 206 Z" fill="#ff4d4d" ${SK}/><circle cx="100" cy="236" r="32" fill="#ff4d4d" ${SK}/><polygon points="${starP(100, 236, 22)}" fill="#ffd93d" stroke="#3a2e2a" stroke-width="3" stroke-linejoin="round"/>` },
+  { id: "astronaut", name: "太空人", svg: `<path d="${round}" fill="#f4f4f4" ${SK}/><path d="M60 156 Q100 196 140 156" stroke="#9aa3ad" stroke-width="13" fill="none"/><rect x="68" y="226" width="64" height="44" rx="8" fill="#9aa3ad" ${SK}/><circle cx="84" cy="242" r="6" fill="#ff4d4d"/><circle cx="100" cy="242" r="6" fill="#ffd93d"/><circle cx="116" cy="242" r="6" fill="#2bb673"/><rect x="80" y="254" width="40" height="8" rx="4" fill="#5ad1f5"/><circle cx="30" cy="200" r="12" fill="#3a7bff" ${SK}/><circle cx="170" cy="200" r="12" fill="#ff9f1c" ${SK}/>` },
+  { id: "chicksuit", name: "小雞裝", svg: `<path d="M8 186 Q20 162 64 154 Q72 170 82 160 Q91 176 100 164 Q109 176 118 160 Q128 170 136 154 Q180 162 192 186 L184 420 L16 420 Z" fill="#ffd93d" ${SK}/><ellipse cx="14" cy="250" rx="18" ry="44" transform="rotate(12 14 250)" fill="#ffc21a" ${SK}/><ellipse cx="186" cy="250" rx="18" ry="44" transform="rotate(-12 186 250)" fill="#ffc21a" ${SK}/><path d="M70 260 q10 10 20 0 M110 260 q10 10 20 0 M90 300 q10 10 20 0" stroke="#e8b830" stroke-width="4" fill="none" stroke-linecap="round"/>` },
+  { id: "tigersuit", name: "老虎裝", svg: `<path d="${round}" fill="#ff9f1c" ${SK}/><ellipse cx="100" cy="300" rx="52" ry="90" fill="#fff4e0"/><path d="M28 192 l24 10 M22 226 l28 8 M20 262 l28 6 M172 192 l-24 10 M178 226 l-28 8 M180 262 l-28 6" stroke="#3a2e2a" stroke-width="7" stroke-linecap="round"/>` },
+  { id: "pandasuit", name: "熊貓裝", svg: `<path d="${round}" fill="#fff" ${SK}/><path d="M8 186 Q20 162 62 156 Q52 206 30 240 L14 250 Z" fill="#3a2e2a"/><path d="M192 186 Q180 162 138 156 Q148 206 170 240 L186 250 Z" fill="#3a2e2a"/><path d="M100 250 C84 236 86 222 100 228 C114 222 116 236 100 250 Z" fill="#ff8fb8"/>` },
+  { id: "dinosuit", name: "恐龍裝", svg: `<path d="${round}" fill="#5cc96b" ${SK}/><ellipse cx="100" cy="300" rx="50" ry="92" fill="#d8f5c0"/><path d="M60 250 H140 M58 280 H142 M60 310 H140" stroke="#a9dd8c" stroke-width="5"/><path d="M10 184 L20 160 L32 176 L44 154 L54 172 Z M190 184 L180 160 L168 176 L156 154 L146 172 Z" fill="#ffd93d" ${SK}/>` },
+  { id: "cowsuit", name: "乳牛裝", svg: `<path d="${round}" fill="#fff" ${SK}/><path d="M24 200 q20 -10 30 10 q-4 24 -26 18 q-14 -10 -4 -28z M140 220 q24 -6 30 18 q-8 22 -30 12 q-12 -14 0 -30z M70 300 q22 -10 34 10 q-4 22 -28 18 q-16 -10 -6 -28z" fill="#3a2e2a"/><path d="M100 196 C84 182 86 170 100 176 C114 170 116 182 100 196 Z" fill="#ff8fb8"/>` },
+];
+OUTFITS.forEach(o => { o.box = OUT_BOX; o.iconVB = OUT_ICON; });
+// 帽子、眼鏡、脖子：小雞的家的東西一開始就全部都能戴
+const allOf = cat => window.Buddy ? Buddy.ITEMS.filter(it => it.cat === cat) : [];
+/* 臉上的小裝飾（直接畫在畫布上） */
+const FACES = [
+  { id: "beak", name: "小雞嘴", icon: `<svg viewBox="0 0 100 100"><path d="M18 38h64L50 82z" fill="#ff9f1c" stroke="#3a2e2a" stroke-width="5" stroke-linejoin="round"/><path d="M22 40h56" stroke="#3a2e2a" stroke-width="4"/></svg>` },
+  { id: "cat", name: "貓咪鬍鬚", icon: `<svg viewBox="0 0 100 100"><path d="M42 40h16l-8 10z" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="3" stroke-linejoin="round"/><path d="M36 50 6 42M36 56 4 58M36 62 8 74M64 50l30-8M64 56l32 2M64 62l28 12" stroke="#3a2e2a" stroke-width="3.5" stroke-linecap="round"/></svg>` },
+  { id: "blush", name: "腮紅", icon: `<svg viewBox="0 0 100 100"><ellipse cx="26" cy="54" rx="18" ry="12" fill="#ff8fb8"/><ellipse cx="74" cy="54" rx="18" ry="12" fill="#ff8fb8"/></svg>` },
+  { id: "dog", name: "小狗鼻子", icon: `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="34" rx="20" ry="13" fill="#3a2e2a"/><ellipse cx="44" cy="30" rx="6" ry="3" fill="#fff" opacity=".6"/><path d="M38 56 h24 v16 a12 12 0 0 1 -24 0z" fill="#ff7a9a" stroke="#3a2e2a" stroke-width="4"/><path d="M50 58 v12" stroke="#d94f72" stroke-width="3"/></svg>` },
+  { id: "stache", name: "八字鬍", icon: `<svg viewBox="0 0 100 100"><path d="M50 44 C40 34 20 36 12 50 C24 46 30 58 50 52 C70 58 76 46 88 50 C80 36 60 34 50 44 Z" fill="#5a3a22" stroke="#3a2e2a" stroke-width="3"/></svg>` },
+  { id: "pig", name: "小豬鼻", icon: `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="50" rx="28" ry="20" fill="#ffb3c8" stroke="#3a2e2a" stroke-width="4"/><ellipse cx="40" cy="50" rx="5" ry="8" fill="#c9577a"/><ellipse cx="60" cy="50" rx="5" ry="8" fill="#c9577a"/></svg>` },
+  { id: "heartsticker", name: "愛心臉貼", icon: `<svg viewBox="0 0 100 100"><path d="M26 66C12 56 6 46 9 38c3-8 14-9 17-1 3-8 14-7 17 1 3 8-3 18-17 28z" fill="#ff4d6d"/><path d="M74 66C60 56 54 46 57 38c3-8 14-9 17-1 3-8 14-7 17 1 3 8-3 18-17 28z" fill="#ff4d6d"/></svg>` },
+  { id: "starpaint", name: "星星臉彩", icon: `<svg viewBox="0 0 100 100"><polygon points="${starP(34, 40, 20)}" fill="#ffd93d" stroke="#3a2e2a" stroke-width="3"/><polygon points="${starP(66, 64, 13)}" fill="#5ad1f5" stroke="#3a2e2a" stroke-width="3"/><polygon points="${starP(70, 24, 9)}" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="3"/></svg>` },
+  { id: "clown", name: "小丑鼻", icon: `<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="28" fill="#ff4d4d" stroke="#3a2e2a" stroke-width="4"/><circle cx="40" cy="42" r="8" fill="#fff" opacity=".7"/></svg>` },
+];
+FACES.push(
+  { id: "freckles", name: "雀斑", icon: `<svg viewBox="0 0 100 100">${[[22, 50], [30, 58], [18, 62], [78, 50], [70, 58], [82, 62]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#c97a3a"/>`).join("")}</svg>` },
+  { id: "beard", name: "大鬍子", icon: `<svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="M12 30 Q14 92 50 94 Q86 92 88 30 Q70 50 50 46 Q30 50 12 30 Z M40 60 a10 6 0 1 0 20 0 a10 6 0 1 0 -20 0 Z" fill="#6b4226" stroke="#3a2e2a" stroke-width="3"/></svg>` },
+  { id: "pandaeyes", name: "熊貓眼", icon: `<svg viewBox="0 0 100 100"><ellipse cx="28" cy="50" rx="20" ry="15" transform="rotate(-20 28 50)" fill="#3a2e2a"/><ellipse cx="72" cy="50" rx="20" ry="15" transform="rotate(20 72 50)" fill="#3a2e2a"/><circle cx="30" cy="48" r="5" fill="#fff"/><circle cx="70" cy="48" r="5" fill="#fff"/></svg>` },
+  { id: "rainbowcheek", name: "彩虹腮紅", icon: `<svg viewBox="0 0 100 100"><g fill="none" stroke-width="5">${["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"].map((c, i) => `<path d="M${8 + i * 5} 64 A${20 - i * 5} ${20 - i * 5} 0 0 1 ${48 - i * 5} 64" stroke="${c}"/><path d="M${52 + i * 5} 64 A${20 - i * 5} ${20 - i * 5} 0 0 1 ${92 - i * 5} 64" stroke="${c}"/>`).join("")}</g></svg>` },
+);
+const hatChoices = () => [null, TUFT, ...allOf("hat"), ...HATS_X];
+const hairChoices = () => [null, ...HAIRS];
+const outfitChoices = () => [null, ...OUTFITS];
+const glassChoices = () => [null, ...allOf("glasses"), ...GLASSES_X];
+const neckChoices = () => [null, ...allOf("neck"), ...NECK_X];
+const faceChoices = () => [null, ...FACES];
+/* 手上拿的東西、畫面特效（直接畫在畫布上） */
+const HANDS = [
+  { id: "wand", name: "魔法棒", icon: `<svg viewBox="0 0 100 100"><path d="M22 84 L64 38" stroke="#3a2e2a" stroke-width="9" stroke-linecap="round"/><path d="M22 84 L64 38" stroke="#a066e8" stroke-width="5" stroke-linecap="round"/><polygon points="${starP(70, 30, 22)}" fill="#ffd93d" stroke="#3a2e2a" stroke-width="4" stroke-linejoin="round"/></svg>` },
+  { id: "balloon", name: "氣球", icon: `<svg viewBox="0 0 100 100"><path d="M50 62 Q44 76 54 92" fill="none" stroke="#3a2e2a" stroke-width="3"/><ellipse cx="50" cy="36" rx="24" ry="28" fill="#ff4d4d" stroke="#3a2e2a" stroke-width="4"/><ellipse cx="42" cy="26" rx="6" ry="9" fill="#fff" opacity=".6"/></svg>` },
+  { id: "sunflower", name: "向日葵", icon: `<svg viewBox="0 0 100 100"><path d="M50 56 V96" stroke="#2bb673" stroke-width="7" stroke-linecap="round"/>${Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5; return `<ellipse cx="${50 + Math.cos(a) * 20}" cy="${34 + Math.sin(a) * 20}" rx="10" ry="6" transform="rotate(${i * 36} ${50 + Math.cos(a) * 20} ${34 + Math.sin(a) * 20})" fill="#ffd93d" stroke="#3a2e2a" stroke-width="2"/>`; }).join("")}<circle cx="50" cy="34" r="14" fill="#a8693a" stroke="#3a2e2a" stroke-width="3"/></svg>` },
+  { id: "icecream", name: "冰淇淋", icon: `<svg viewBox="0 0 100 100"><path d="M34 50 L50 94 L66 50 Z" fill="#e8b04a" stroke="#3a2e2a" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="38" r="16" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="4"/><circle cx="50" cy="20" r="12" fill="#fff4e0" stroke="#3a2e2a" stroke-width="4"/><circle cx="50" cy="8" r="5" fill="#ff4d4d"/></svg>` },
+];
+const FXS = [
+  { id: "snow", name: "下雪", icon: `<svg viewBox="0 0 100 100"><g stroke="#5ad1f5" stroke-width="7" stroke-linecap="round"><path d="M50 12V88M17 31l66 38M17 69l66-38"/></g></svg>` },
+  { id: "bubble", name: "泡泡", icon: `<svg viewBox="0 0 100 100"><circle cx="40" cy="56" r="26" fill="#bfe6ff" fill-opacity=".5" stroke="#5ad1f5" stroke-width="5"/><circle cx="72" cy="28" r="14" fill="#bfe6ff" fill-opacity=".5" stroke="#5ad1f5" stroke-width="4"/><circle cx="32" cy="46" r="6" fill="#fff"/></svg>` },
+  { id: "hearts", name: "飄愛心", icon: `<svg viewBox="0 0 100 100"><path d="M50 86C20 64 8 46 14 30c6-16 28-18 36-2 8-16 30-14 36 2 6 16-6 34-36 56z" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="4"/></svg>` },
+  { id: "confetti", name: "彩帶雨", icon: `<svg viewBox="0 0 100 100"><rect x="16" y="14" width="12" height="20" rx="3" fill="#ff4d4d" transform="rotate(-20 22 24)"/><rect x="48" y="30" width="12" height="20" rx="3" fill="#ffd93d" transform="rotate(25 54 40)"/><rect x="70" y="12" width="12" height="20" rx="3" fill="#2bb673"/><rect x="30" y="60" width="12" height="20" rx="3" fill="#3a7bff" transform="rotate(35 36 70)"/><rect x="66" y="62" width="12" height="20" rx="3" fill="#a066e8" transform="rotate(-30 72 72)"/></svg>` },
+  { id: "rainbow", name: "頭上彩虹", icon: `<svg viewBox="0 0 100 100"><g fill="none" stroke-width="8">${["#ff4d4d", "#ff9f1c", "#ffd93d", "#2bb673", "#3a7bff", "#a066e8"].map((c, i) => `<path d="M${10 + i * 7} 78 A${40 - i * 7} ${40 - i * 7} 0 0 1 ${90 - i * 7} 78" stroke="${c}"/>`).join("")}</g></svg>` },
+];
+HANDS.push(
+  { id: "lollipop", name: "棒棒糖", icon: `<svg viewBox="0 0 100 100"><path d="M50 56 V96" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M50 56 V96" stroke="#3a2e2a" stroke-width="2"/><circle cx="50" cy="34" r="26" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="4"/><path d="M50 34 m-14 0 a14 14 0 1 1 14 14 a9 9 0 1 1 -9 -9" fill="none" stroke="#fff" stroke-width="5"/></svg>` },
+  { id: "pinwheel", name: "風車", icon: `<svg viewBox="0 0 100 100"><path d="M50 50 V96" stroke="#a8693a" stroke-width="6" stroke-linecap="round"/>${["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"].map((c, i) => `<path d="M50 40 L50 6 L78 40 Z" fill="${c}" stroke="#3a2e2a" stroke-width="3" transform="rotate(${i * 90} 50 40)"/>`).join("")}<circle cx="50" cy="40" r="5" fill="#fff" stroke="#3a2e2a" stroke-width="2"/></svg>` },
+  { id: "mic", name: "麥克風", icon: `<svg viewBox="0 0 100 100"><path d="M50 50 L50 94" stroke="#3a2e2a" stroke-width="12" stroke-linecap="round"/><circle cx="50" cy="34" r="20" fill="#9aa3ad" stroke="#3a2e2a" stroke-width="4"/><path d="M36 28 H64 M34 36 H66 M38 44 H62" stroke="#5a6570" stroke-width="3"/></svg>` },
+  { id: "umbrella", name: "雨傘", icon: `<svg viewBox="0 0 100 100"><path d="M50 46 V86 q0 8 -8 8 q-6 0 -6 -6" fill="none" stroke="#3a2e2a" stroke-width="5" stroke-linecap="round"/><path d="M8 46 Q50 -6 92 46 Q82 38 71 46 Q60 38 50 46 Q40 38 29 46 Q18 38 8 46 Z" fill="#ff8fb8" stroke="#3a2e2a" stroke-width="4" stroke-linejoin="round"/></svg>` },
+);
+FXS.push(
+  { id: "leaves", name: "落葉", icon: `<svg viewBox="0 0 100 100"><path d="M20 80 Q20 30 70 20 Q80 70 20 80 Z" fill="#ff9f1c" stroke="#3a2e2a" stroke-width="4"/><path d="M20 80 L60 36" stroke="#3a2e2a" stroke-width="3"/></svg>` },
+  { id: "petals", name: "花瓣雨", icon: `<svg viewBox="0 0 100 100">${[[30, 30, 20], [64, 48, -30], [38, 72, 60]].map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="14" ry="8" transform="rotate(${r} ${x} ${y})" fill="#ffb3c8" stroke="#ff7aa0" stroke-width="3"/>`).join("")}</svg>` },
+  { id: "starrain", name: "星星雨", icon: `<svg viewBox="0 0 100 100"><polygon points="${starP(34, 34, 22)}" fill="#ffd93d" stroke="#ffa62b" stroke-width="4" stroke-linejoin="round"/><polygon points="${starP(70, 66, 16)}" fill="#ffd93d" stroke="#ffa62b" stroke-width="4" stroke-linejoin="round"/></svg>` },
+  { id: "fireworks", name: "煙火", icon: `<svg viewBox="0 0 100 100"><g stroke-width="6" stroke-linecap="round">${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<path d="M${50 + Math.cos(a) * 14} ${50 + Math.sin(a) * 14} L${50 + Math.cos(a) * 38} ${50 + Math.sin(a) * 38}" stroke="${["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"][i % 4]}"/>`; }).join("")}</g></svg>` },
+);
+/* 食物：圖是 100×100；咬一口就從右邊挖掉一塊（看得到牙齒的缺口） */
+const FOODS = [
+  { id: "apple", name: "蘋果", en: "apple", svg: `<path d="M50 30C30 15 8 30 12 55c4 25 23 40 38 33 15 7 34-8 38-33 4-25-18-40-38-25z" fill="#ff4d4d" ${SK}/><path d="M50 30c0-10 2-18 8-24" stroke="#3a2e2a" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M54 18c10-10 24-8 28-2-10 8-20 8-28 2z" fill="#2bb673" ${SK}/><ellipse cx="32" cy="46" rx="6" ry="10" fill="#fff" opacity=".45"/>` },
+  { id: "banana", name: "香蕉", en: "banana", svg: `<path d="M20 26 C18 66 52 92 90 74 C68 76 40 62 32 24 Z" fill="#ffd93d" ${SK}/><path d="M16 28 l6 -12 12 6" fill="#8a6a3a" ${SK}/><path d="M34 40 C38 60 54 72 74 76" fill="none" stroke="#e8b830" stroke-width="4" stroke-linecap="round"/>` },
+  { id: "strawberry", name: "草莓", en: "strawberry", svg: `<path d="M50 94 C20 72 12 44 24 32 C36 22 64 22 76 32 C88 44 80 72 50 94 Z" fill="#ff4d4d" ${SK}/>${[[36, 44], [52, 42], [66, 46], [42, 60], [58, 60], [50, 76]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.5" ry="4" fill="#ffd93d"/>`).join("")}<path d="M28 30 L40 16 L50 26 L60 16 L72 30 L60 34 L50 28 L40 34 Z" fill="#2bb673" ${SK}/>` },
+  { id: "watermelon", name: "西瓜", en: "watermelon", svg: `<path d="M8 34 A42 42 0 0 0 92 34 Z" fill="#ff5a6e" ${SK}/><path d="M12 40 A40 40 0 0 0 88 40" fill="none" stroke="#2bb673" stroke-width="10"/><path d="M8 34 A42 42 0 0 0 92 34" fill="none" stroke="#3a2e2a" stroke-width="5"/>${[[34, 46], [50, 54], [66, 46], [42, 62], [58, 62]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3" ry="5" fill="#3a2e2a"/>`).join("")}` },
+  { id: "carrot", name: "紅蘿蔔", en: "carrot", svg: `<path d="M50 30 L40 6 M50 30 L50 4 M50 30 L60 6" stroke="#2bb673" stroke-width="8" stroke-linecap="round"/><path d="M50 96 L30 38 Q50 26 70 38 Z" fill="#ff9f1c" ${SK}/><path d="M38 52 h10 M44 66 h10 M42 80 h8" stroke="#d97a10" stroke-width="4" stroke-linecap="round"/>` },
+  { id: "drumstick", name: "雞腿", en: "chicken leg", svg: `<path d="M58 52 L82 84" stroke="#3a2e2a" stroke-width="17" stroke-linecap="round"/><path d="M58 52 L82 84" stroke="#fff4e0" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="90" r="8" fill="#fff4e0" ${SK}/><circle cx="90" cy="80" r="8" fill="#fff4e0" ${SK}/><ellipse cx="42" cy="38" rx="32" ry="25" transform="rotate(38 42 38)" fill="#c97a3a" ${SK}/><ellipse cx="32" cy="30" rx="8" ry="5" transform="rotate(38 32 30)" fill="#fff" opacity=".35"/>` },
+  { id: "burger", name: "漢堡", en: "hamburger", svg: `<path d="M12 46 Q12 12 50 12 Q88 12 88 46 Z" fill="#e8a13a" ${SK}/>${[[34, 24], [50, 20], [64, 26], [44, 32]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3" ry="2" fill="#fff4e0"/>`).join("")}<path d="M8 50 Q18 42 28 50 Q38 42 50 50 Q62 42 72 50 Q82 42 92 50 L92 56 L8 56 Z" fill="#5cc96b" ${SK}/><path d="M14 56 H86 L74 70 L62 58 Z" fill="#ffd93d" ${SK}/><rect x="10" y="58" width="80" height="14" rx="7" fill="#8a4a24" ${SK}/><path d="M12 74 H88 Q88 90 50 90 Q12 90 12 74 Z" fill="#e8a13a" ${SK}/>` },
+  { id: "pizza", name: "披薩", en: "pizza", svg: `<path d="M50 94 L12 22 Q50 6 88 22 Z" fill="#ffd36b" ${SK}/><path d="M12 22 Q50 6 88 22 L84 32 Q50 18 16 32 Z" fill="#e8a13a" ${SK}/>${[[40, 42], [60, 44], [50, 64], [44, 82]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="#e8433c" stroke="#3a2e2a" stroke-width="2.5"/>`).join("")}` },
+  { id: "donut", name: "甜甜圈", en: "donut", svg: `<path fill-rule="evenodd" d="M50 10 a40 40 0 1 0 0.01 0 Z M50 37 a13 13 0 1 1 -0.01 0 Z" fill="#e8b04a" ${SK}/><path fill-rule="evenodd" d="M50 16 a34 34 0 1 0 0.01 0 Z M50 36 a14 14 0 1 1 -0.01 0 Z" fill="#ff8fb8"/>${[[34, 28, "#ffd93d", 30], [66, 30, "#5ad1f5", -20], [28, 58, "#2bb673", 60], [70, 64, "#fff", 10], [48, 76, "#a066e8", -40], [56, 22, "#fff", 80]].map(([x, y, c, r]) => `<rect x="${x - 5}" y="${y - 2}" width="10" height="4" rx="2" fill="${c}" transform="rotate(${r} ${x} ${y})"/>`).join("")}` },
+  { id: "onigiri", name: "飯糰", en: "rice ball", svg: `<path d="M50 10 Q60 10 86 66 Q92 88 72 88 L28 88 Q8 88 14 66 Q40 10 50 10 Z" fill="#fff" ${SK}/><path d="M32 62 H68 V88 H32 Z" fill="#2e3b2e"/><circle cx="40" cy="46" r="3.5" fill="#3a2e2a"/><circle cx="60" cy="46" r="3.5" fill="#3a2e2a"/><path d="M45 54 q5 4 10 0" stroke="#3a2e2a" stroke-width="3" fill="none" stroke-linecap="round"/>` },
+  { id: "grapes", name: "葡萄", en: "grapes", svg: `<path d="M50 20 L54 6" stroke="#8a6a3a" stroke-width="5" stroke-linecap="round"/><path d="M54 10 q14 -8 22 2 q-12 6 -22 -2z" fill="#2bb673" ${SK}/>${[[38, 30], [54, 28], [70, 32], [30, 46], [46, 46], [62, 46], [38, 62], [54, 62], [46, 78]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="#8f5bd8" stroke="#3a2e2a" stroke-width="3"/><circle cx="${x - 3}" cy="${y - 3}" r="2.5" fill="#fff" opacity=".6"/>`).join("")}` },
+];
+FOODS.push(
+  { id: "orange", name: "橘子", en: "orange", svg: `<circle cx="50" cy="56" r="38" fill="#ff9f1c" ${SK}/>${[[36, 46], [60, 40], [66, 66], [42, 70], [52, 56]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#d97a10"/>`).join("")}<path d="M50 18 q4 -10 14 -12" stroke="#3a2e2a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M56 14 q12 -8 20 2 q-10 6 -20 -2z" fill="#2bb673" ${SK}/>` },
+  { id: "pineapple", name: "鳳梨", en: "pineapple", svg: `<path d="M50 30 L36 4 L46 22 L50 0 L54 22 L64 4 Z" fill="#2bb673" ${SK}/><ellipse cx="50" cy="62" rx="28" ry="34" fill="#ffd93d" ${SK}/><path d="M28 50 L66 90 M24 70 L52 96 M40 32 L76 72 M72 50 L34 90 M76 70 L48 96 M60 32 L24 72" stroke="#d9a520" stroke-width="3"/>` },
+  { id: "peach", name: "桃子", en: "peach", svg: `<path d="M50 92 C18 88 12 56 26 40 C36 30 48 34 50 42 C52 34 64 30 74 40 C88 56 82 88 50 92 Z" fill="#ffad8a" ${SK}/><path d="M50 42 Q46 62 50 90" stroke="#f08a6a" stroke-width="3" fill="none"/><path d="M50 40 q10 -16 26 -12 q-8 14 -26 12z" fill="#2bb673" ${SK}/>` },
+  { id: "corn", name: "玉米", en: "corn", svg: `<ellipse cx="50" cy="48" rx="18" ry="38" fill="#ffd93d" ${SK}/>${Array.from({ length: 5 }, (_, r) => Array.from({ length: 3 }, (_, c) => `<circle cx="${42 + c * 8}" cy="${24 + r * 12}" r="3.5" fill="#f5b820"/>`).join("")).join("")}<path d="M30 60 Q28 90 50 96 Q36 76 40 58 Z M70 60 Q72 90 50 96 Q64 76 60 58 Z" fill="#5cc96b" ${SK}/>` },
+  { id: "broccoli", name: "花椰菜", en: "broccoli", svg: `<path d="M42 58 L38 94 H62 L58 58 Z" fill="#a9dd8c" ${SK}/>${[[32, 46, 16], [50, 34, 18], [68, 46, 16], [42, 58, 14], [60, 58, 14]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#3d9a4a" stroke="#3a2e2a" stroke-width="4"/>`).join("")}` },
+  { id: "egg", name: "荷包蛋", en: "fried egg", svg: `<path d="M50 12 C76 10 92 32 86 54 C82 76 92 90 64 90 C40 92 14 88 12 62 C10 40 24 14 50 12 Z" fill="#fff" ${SK}/><circle cx="48" cy="50" r="18" fill="#ffc21a" ${SK}/><circle cx="42" cy="44" r="5" fill="#fff" opacity=".6"/>` },
+  { id: "cheese", name: "起司", en: "cheese", svg: `<path d="M10 70 L90 40 L90 80 L10 86 Z" fill="#ffd93d" ${SK}/><path d="M10 70 L60 30 L90 40 Z" fill="#ffe680" ${SK}/>${[[30, 76, 6], [56, 70, 8], [76, 62, 5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f5b820"/>`).join("")}` },
+  { id: "sushi", name: "壽司", en: "sushi", svg: `<rect x="14" y="48" width="72" height="36" rx="16" fill="#fff" ${SK}/><path d="M10 50 Q50 20 90 50 Q50 40 10 50 Z" fill="#ff7a4a" ${SK}/><path d="M26 42 L34 50 M44 36 L50 46 M62 36 L66 46 M78 42 L80 50" stroke="#fff" stroke-width="4" stroke-linecap="round"/>` },
+  { id: "fries", name: "薯條", en: "french fries", svg: `${[30, 40, 50, 60, 70].map((x, i) => `<rect x="${x - 4}" y="${12 + (i % 2) * 8}" width="9" height="50" rx="3" fill="#ffd93d" stroke="#3a2e2a" stroke-width="3"/>`).join("")}<path d="M22 44 H78 L70 94 H30 Z" fill="#ff4d4d" ${SK}/><path d="M38 60 Q50 72 62 60" fill="none" stroke="#ffd93d" stroke-width="5"/>` },
+  { id: "hotdog", name: "熱狗", en: "hot dog", svg: `<path d="M8 50 Q50 26 92 50 Q92 80 50 82 Q8 80 8 50 Z" fill="#e8a13a" ${SK}/><rect x="4" y="44" width="92" height="20" rx="10" fill="#d9533c" ${SK}/><path d="M14 52 q6 -6 12 0 t12 0 t12 0 t12 0 t12 0 t12 0" fill="none" stroke="#ffd93d" stroke-width="4"/>` },
+  { id: "cookie", name: "餅乾", en: "cookie", svg: `<circle cx="50" cy="50" r="38" fill="#d9a05b" ${SK}/>${[[36, 36], [60, 32], [66, 56], [44, 62], [54, 46], [34, 52]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#5a3a22"/>`).join("")}` },
+  { id: "cake", name: "蛋糕", en: "cake", svg: `<path d="M12 88 L12 50 L88 30 L88 70 Z" fill="#ffe8c4" ${SK}/><path d="M12 50 L88 30 L88 40 L12 62 Z" fill="#ff8fb8"/><path d="M12 70 L88 52" stroke="#ff8fb8" stroke-width="6"/><circle cx="66" cy="26" r="9" fill="#ff4d4d" ${SK}/><path d="M66 18 q2 -6 8 -6" stroke="#2bb673" stroke-width="3" fill="none"/>` },
+  { id: "pudding", name: "布丁", en: "pudding", svg: `<ellipse cx="50" cy="86" rx="40" ry="8" fill="#fff" ${SK}/><path d="M28 84 L34 34 Q50 26 66 34 L72 84 Z" fill="#ffd36b" ${SK}/><path d="M34 34 Q50 26 66 34 L67 44 Q58 50 50 44 Q42 50 33 44 Z" fill="#a8693a"/>` },
+  { id: "milk", name: "牛奶", en: "milk", svg: `<path d="M28 30 L50 12 L72 30 V90 H28 Z" fill="#fff" ${SK}/><path d="M28 30 H72" stroke="#3a2e2a" stroke-width="4"/><rect x="34" y="46" width="32" height="26" rx="4" fill="#5ad1f5"/><path d="M40 60 q10 -10 20 0" fill="none" stroke="#fff" stroke-width="4"/>` },
+);
+FOODS.forEach(f => { f.food = true; f.icon = `<svg viewBox="0 0 100 100">${f.svg}</svg>`; });
+const handChoices = () => [null, ...HANDS, ...FOODS];
+/* 食物的圖（咬過的樣子另外快取） */
+const BITES = [[156, 56, 30], [172, 104, 30], [150, 152, 30]];
+const foodImgs = {}, foodCache = {};
+function foodCanvas(f, bites) {
+  const key = f.id + bites;
+  if (foodCache[key]) return foodCache[key];
+  if (!foodImgs[f.id]) { const im = new Image(); im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="200" height="200">${f.svg}</svg>`); foodImgs[f.id] = im; }
+  const im = foodImgs[f.id];
+  if (!im.complete || !im.naturalWidth) return null;
+  const c = document.createElement("canvas"); c.width = c.height = 200;
+  const x = c.getContext("2d");
+  x.drawImage(im, 0, 0, 200, 200);
+  x.globalCompositeOperation = "destination-out";
+  for (const [bx, by, br] of BITES.slice(0, bites)) for (const [ox, oy, rr] of [[0, 0, 1], [-0.75, -0.55, 0.5], [-0.75, 0.55, 0.5], [-0.95, 0, 0.42]]) { x.beginPath(); x.arc(bx + ox * br, by + oy * br, br * rr, 0, Math.PI * 2); x.fill(); }
+  return (foodCache[key] = c);
+}
+function drawFood(ctx, f, bites, cx, cy, S) { const c = foodCanvas(f, bites); if (c) ctx.drawImage(c, cx - S / 2, cy - S / 2, S, S); }
+/* 咬東西：食物靠近嘴巴就咬一口（每 0.65 秒最多一口），三口吃光光 */
+let bite = { id: null, n: 0, last: 0, gone: 0 };
+const sChomp = () => tone([[220, .05, .2], [160, .09, .2]]);
+function tryBite(f, fx, fy, mouth, U, t, onEaten) {
+  if (bite.id !== f.id) bite = { id: f.id, n: 0, last: 0, gone: 0 };
+  if (bite.gone) { if (t < bite.gone) return false; bite.n = 0; bite.gone = 0; }
+  if (mouth && Math.hypot(fx - mouth[0], fy - mouth[1]) < 0.5 * U && t - bite.last > 650) {
+    bite.n++; bite.last = t; sChomp();
+    spawn(mouth[0], mouth[1], 8, 3 * (window.devicePixelRatio || 1), 26);
+    if (bite.n >= 3) { bite.gone = t + 1600; onEaten && onEaten(f); }
+  }
+  return true;
+}
+/* 嘴巴的位置（畫布像素）：看得到嘴角就用嘴角中間，不然用鼻子往下一點 */
+function mouthAt(lms, X, Y, U) {
+  const ok = i => (lms[i].visibility ?? 1) > 0.5;
+  if (ok(9) && ok(10)) return [(X(lms[9]) + X(lms[10])) / 2, (Y(lms[9]) + Y(lms[10])) / 2];
+  if (ok(0)) return [X(lms[0]), Y(lms[0]) + 0.15 * U];
+  return null;
+}
+const fxChoices = () => [null, ...FXS];
+if (deco.hat === undefined) deco.hat = (window.Buddy && Buddy.state().wear.hat) || "tuft";       // 第一次：戴咕咕現在戴的帽子
+if (deco.glasses === undefined) deco.glasses = (window.Buddy && Buddy.state().wear.glasses) || null;
+if (deco.neck === undefined) deco.neck = (window.Buddy && Buddy.state().wear.neck) || null;
+if (deco.face === undefined) deco.face = null;
+if (deco.hand === undefined) deco.hand = null;
+if (deco.fx === undefined) deco.fx = null;
+if (deco.hair === undefined) deco.hair = null;
+if (deco.outfit === undefined) deco.outfit = null;
+if (!deco.v) { deco.bones = false; deco.v = 2; saveDeco(); }        // 骨架改成預設關
+const imgCache = {};
+function itemImg(it) {
+  if (!it) return null;
+  if (!imgCache[it.id]) {
+    const img = new Image();
+    const b = it.box || [-10, -12, 220, 216];
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.join(" ")}" width="${b[2] * 2}" height="${b[3] * 2}">${it.svg}</svg>`);
+    imgCache[it.id] = img;
+  }
+  return imgCache[it.id].complete ? imgCache[it.id] : null;
+}
+const findItem = (id, list) => list.find(it => it && it.id === id) || null;
+function renderDecoButtons() {
+  const hat = findItem(deco.hat, hatChoices());
+  $("bHat").innerHTML = hat ? `<svg viewBox="${hat.iconVB || "40 -15 120 90"}">${hat.svg}</svg>` : "帽子";
+  const hr = findItem(deco.hair, hairChoices());
+  $("bHair").innerHTML = hr ? `<svg viewBox="${hr.iconVB || "40 -15 120 90"}">${hr.svg}</svg>` : "髮型";
+  const ot = findItem(deco.outfit, outfitChoices());
+  $("bOutfit").innerHTML = ot ? `<svg viewBox="${ot.iconVB}">${ot.svg}</svg>` : "服裝";
+  const gl = glassChoices();
+  const g = findItem(deco.glasses, gl);
+  $("bGlass").innerHTML = g ? `<svg viewBox="50 85 100 45">${g.svg}</svg>` : "眼鏡";
+  const n = findItem(deco.neck, neckChoices());
+  $("bNeck").innerHTML = n ? `<svg viewBox="30 125 140 75">${n.svg}</svg>` : "脖子";
+  const f = findItem(deco.face, faceChoices());
+  $("bFace").innerHTML = f ? f.icon : "臉";
+  const hd = findItem(deco.hand, handChoices());
+  $("bHand").innerHTML = hd ? hd.icon : "手上";
+  const fx = findItem(deco.fx, fxChoices());
+  $("bFx").innerHTML = fx ? fx.icon : "特效";
+  $("bRand").innerHTML = `<svg viewBox="0 0 100 100"><rect x="14" y="14" width="72" height="72" rx="16" fill="#fff" stroke="#3a2e2a" stroke-width="5"/><circle cx="34" cy="34" r="7" fill="#ff4d4d"/><circle cx="66" cy="34" r="7" fill="#3a7bff"/><circle cx="50" cy="50" r="7" fill="#ffd93d"/><circle cx="34" cy="66" r="7" fill="#2bb673"/><circle cx="66" cy="66" r="7" fill="#a066e8"/></svg>`;
+  $("bSpark").innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 8l11 27 29 2-22 19 7 28-25-15-25 15 7-28-22-19 29-2z" fill="#ffd93d" stroke="#ffa62b" stroke-width="6" stroke-linejoin="round"/></svg>`;
+  $("bSpark").classList.toggle("off", !deco.sparkle);
+  $("bBones").textContent = "骨架：" + (deco.bones ? "開" : "關");
+  $("bTime").textContent = "時間：" + (deco.time ? deco.time + " 秒" : "不限時");
+}
+function cycle(list, cur) { const i = list.findIndex(it => (it ? it.id : null) === cur); const n = list[(i + 1) % list.length]; return n ? n.id : null; }
+$("bHat").addEventListener("click", () => { deco.hat = cycle(hatChoices(), deco.hat); saveDeco(); renderDecoButtons(); const h = findItem(deco.hat, hatChoices()); say(h ? h.name : "不戴帽子"); sTick(); faceSparkle(); });
+$("bGlass").addEventListener("click", () => { deco.glasses = cycle(glassChoices(), deco.glasses); saveDeco(); renderDecoButtons(); const g = findItem(deco.glasses, glassChoices()); say(g ? g.name : "不戴眼鏡"); sTick(); faceSparkle(); });
+$("bNeck").addEventListener("click", () => { deco.neck = cycle(neckChoices(), deco.neck); saveDeco(); renderDecoButtons(); const n = findItem(deco.neck, neckChoices()); say(n ? n.name : "脖子不戴"); sTick(); faceSparkle(); });
+$("bHair").addEventListener("click", () => { deco.hair = cycle(hairChoices(), deco.hair); saveDeco(); renderDecoButtons(); const h = findItem(deco.hair, hairChoices()); say(h ? h.name : "原本的頭髮"); sTick(); faceSparkle(); });
+$("bOutfit").addEventListener("click", () => { deco.outfit = cycle(outfitChoices(), deco.outfit); saveDeco(); renderDecoButtons(); const o = findItem(deco.outfit, outfitChoices()); say(o ? o.name : "不穿衣服裝"); sTick(); faceSparkle(); });
+$("bHand").addEventListener("click", () => { deco.hand = cycle(handChoices(), deco.hand); saveDeco(); renderDecoButtons(); const h = findItem(deco.hand, handChoices()); say(h ? h.name : "手上不拿東西"); sTick(); faceSparkle(); });
+$("bFx").addEventListener("click", () => { deco.fx = cycle(fxChoices(), deco.fx); fxBits = []; saveDeco(); renderDecoButtons(); const x = findItem(deco.fx, fxChoices()); say(x ? x.name : "關掉特效"); sTick(); });
+/* 隨機變裝：每一類隨機挑（眼鏡、手上、特效有時候不戴） */
+$("bRand").addEventListener("click", () => {
+  const any = (list, emptyChance) => { const l = list().filter(Boolean); return Math.random() < emptyChance ? null : l[Math.floor(Math.random() * l.length)].id; };
+  deco.hat = any(hatChoices, 0); deco.glasses = any(glassChoices, 0.35); deco.neck = any(neckChoices, 0.2);
+  deco.face = any(faceChoices, 0.3); deco.hand = any(handChoices, 0.3); deco.fx = any(fxChoices, 0.3); fxBits = [];
+  deco.hair = any(hairChoices, 0.4); deco.outfit = any(outfitChoices, 0.25);
+  if (findItem(deco.hat, hatChoices()) && findItem(deco.hat, hatChoices()).box) deco.hair = null;      // 戴頭套就不用髮型
+  saveDeco(); renderDecoButtons();
+  say(["變變變！", "變身！", "看看你變成什麼了！"][Math.floor(Math.random() * 3)]);
+  tone([[523, .08, .15], [784, .08, .15], [1047, .08, .15], [1568, .2, .15]]);
+  faceSparkle(); faceSparkle();
+});
+$("bFace").addEventListener("click", () => { deco.face = cycle(faceChoices(), deco.face); saveDeco(); renderDecoButtons(); const f = findItem(deco.face, faceChoices()); say(f ? f.name : "臉上不戴"); sTick(); faceSparkle(); });
+$("bSpark").addEventListener("click", () => { deco.sparkle = !deco.sparkle; saveDeco(); renderDecoButtons(); say(deco.sparkle ? "閃亮亮的手" : "關掉星星"); sTick(); });
+$("bBones").addEventListener("click", () => { deco.bones = !deco.bones; saveDeco(); renderDecoButtons(); });
+/* 每個動作的時間：6、10、15 秒或不限時 */
+const TIMES = [6, 10, 15, 0];
+$("bTime").addEventListener("click", () => {
+  deco.time = TIMES[(TIMES.indexOf(deco.time) + 1) % TIMES.length];
+  saveDeco(); renderDecoButtons(); sTick();
+  say(deco.time ? `每個動作${deco.time}秒` : "不限時間");
+  if (target) { timeLeft = deco.time * 1000; renderTime(); }
+});
+
+/* 閃亮手和彩帶：畫在骨架同一張畫布上（座標是畫布的像素） */
+let bits = [], prevHands = {};
+const COLORS = ["#ffd93d", "#ff8fb8", "#5ad1f5", "#2bb673", "#ff7a59", "#a066e8"];
+function spawn(x, y, n, speed, life) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, life, max: life, c: COLORS[(Math.random() * COLORS.length) | 0], s: 0.6 + Math.random() * 0.8 }); }
+  if (bits.length > 400) bits.splice(0, bits.length - 400);
+}
+function starPath(ctx, x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath();
+}
+function drawBits(ctx, dpr) {
+  bits = bits.filter(b => b.life-- > 0);
+  for (const b of bits) {
+    b.vy += 0.15 * dpr; b.x += b.vx; b.y += b.vy;
+    ctx.globalAlpha = Math.min(1, b.life / (b.max * 0.5));
+    ctx.fillStyle = b.c;
+    starPath(ctx, b.x, b.y, 9 * dpr * b.s);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawDeco(ctx, lms, X, Y, dpr) {
+  const ok = i => (lms[i].visibility ?? 1) > 0.5;
+  // 手：移動時灑星星
+  if (deco.sparkle) for (const i of [15, 16]) {
+    if (!ok(i)) { delete prevHands[i]; continue; }
+    const x = X(lms[i]), y = Y(lms[i]), p = prevHands[i];
+    const moved = p ? Math.hypot(x - p[0], y - p[1]) : 0;
+    if (moved > 6 * dpr || Math.random() < 0.08) spawn(x, y, moved > 25 * dpr ? 3 : 1, 2.2 * dpr, 34);
+    prevHands[i] = [x, y];
+  }
+  // 臉：兩眼都看得到才戴
+  if (!(ok(2) && ok(5))) return;
+  const ex = (X(lms[2]) + X(lms[5])) / 2, ey = (Y(lms[2]) + Y(lms[5])) / 2;
+  const E = Math.hypot(X(lms[2]) - X(lms[5]), Y(lms[2]) - Y(lms[5]));
+  if (E < 6 * dpr) return;
+  const ang = Math.atan2(Y(lms[2]) - Y(lms[5]), X(lms[2]) - X(lms[5]));        // 歪頭的角度（右眼到左眼）
+  const put = (it, ax, ay, sc, cx, cy) => {
+    const img = itemImg(it);
+    if (!img) return;
+    const b = it.box || [-10, -12, 220, 216];
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+    ctx.drawImage(img, b[0], b[1], b[2], b[3]);
+    ctx.restore();
+  };
+  lastFace = [ex, ey, E];
+  // 衣服、脖子：兩肩中間、往上一點（領口），跟著肩膀斜（咕咕領口在 (100,150)，肩寬 ≈ 141）
+  if (ok(11) && ok(12)) {
+    const sx1 = X(lms[11]), sy1 = Y(lms[11]), sx2 = X(lms[12]), sy2 = Y(lms[12]), swp = Math.hypot(sx1 - sx2, sy1 - sy2), sa = Math.atan2(sy1 - sy2, sx1 - sx2);
+    const body = it => {
+      const img = itemImg(it), b = it.box || [-10, -12, 220, 216];
+      if (!img) return;
+      ctx.save(); ctx.translate((sx1 + sx2) / 2 + Math.sin(sa) * 0.12 * swp, (sy1 + sy2) / 2 - Math.cos(sa) * 0.12 * swp); ctx.rotate(sa); ctx.scale(0.85 * swp / 120, 0.85 * swp / 120); ctx.translate(-100, -150); ctx.drawImage(img, b[0], b[1], b[2], b[3]); ctx.restore();
+    };
+    const o = findItem(deco.outfit, outfitChoices());
+    if (o) body(o);
+    const n = findItem(deco.neck, neckChoices());
+    if (n) body(n);
+  }
+  // 頭髮：和帽子同一套位置（頭頂），中間挖空不蓋住臉
+  const hair = findItem(deco.hair, hairChoices());
+  if (hair) put(hair, ex + Math.sin(ang) * 1.45 * E, ey - Math.cos(ang) * 1.45 * E, (2.4 * E / 136) * 1.15, 100, 58);
+  // 臉：以兩眼中間為原點、兩眼方向為 x 軸
+  const f = findItem(deco.face, faceChoices());
+  if (f) {
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+    ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "#3a2e2a";
+    const noseY = ok(0) ? Math.max(0.5 * E, Math.hypot(X(lms[0]) - ex, Y(lms[0]) - ey)) : 0.8 * E;
+    if (f.id === "beak") {
+      const my = ok(9) && ok(10) ? Math.hypot((X(lms[9]) + X(lms[10])) / 2 - ex, (Y(lms[9]) + Y(lms[10])) / 2 - ey) : noseY + 0.45 * E;
+      ctx.fillStyle = "#ff9f1c"; ctx.lineWidth = 0.07 * E;
+      ctx.beginPath(); ctx.moveTo(-0.5 * E, my - 0.2 * E); ctx.lineTo(0.5 * E, my - 0.2 * E); ctx.lineTo(0, my + 0.45 * E); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-0.45 * E, my - 0.17 * E); ctx.lineTo(0.45 * E, my - 0.17 * E); ctx.stroke();
+    } else if (f.id === "cat") {
+      ctx.fillStyle = "#ff8fb8"; ctx.lineWidth = 0.05 * E;
+      ctx.beginPath(); ctx.moveTo(-0.16 * E, noseY - 0.08 * E); ctx.lineTo(0.16 * E, noseY - 0.08 * E); ctx.lineTo(0, noseY + 0.1 * E); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 0.045 * E;
+      for (const sx of [-1, 1]) for (const [dy, ey2] of [[-0.05, -0.2], [0.08, 0.08], [0.2, 0.35]]) { ctx.beginPath(); ctx.moveTo(sx * 0.3 * E, noseY + dy * E); ctx.lineTo(sx * 1.25 * E, noseY + ey2 * E); ctx.stroke(); }
+    } else if (f.id === "blush") {
+      ctx.fillStyle = "rgba(255, 110, 150, .45)";
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 0.62 * E, 0.75 * E, 0.32 * E, 0.2 * E, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else if (f.id === "dog") {
+      const my = ok(9) && ok(10) ? Math.hypot((X(lms[9]) + X(lms[10])) / 2 - ex, (Y(lms[9]) + Y(lms[10])) / 2 - ey) : noseY + 0.45 * E;
+      ctx.fillStyle = "#ff7a9a"; ctx.lineWidth = 0.05 * E;
+      ctx.beginPath(); ctx.moveTo(-0.2 * E, my); ctx.lineTo(0.2 * E, my); ctx.lineTo(0.2 * E, my + 0.35 * E); ctx.arc(0, my + 0.35 * E, 0.2 * E, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, my + 0.05 * E); ctx.lineTo(0, my + 0.35 * E); ctx.strokeStyle = "#d94f72"; ctx.stroke(); ctx.strokeStyle = "#3a2e2a";
+      ctx.fillStyle = "#3a2e2a"; ctx.beginPath(); ctx.ellipse(0, noseY, 0.3 * E, 0.2 * E, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.ellipse(-0.1 * E, noseY - 0.07 * E, 0.09 * E, 0.04 * E, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (f.id === "stache") {
+      const y0 = noseY + 0.22 * E;
+      ctx.fillStyle = "#5a3a22"; ctx.lineWidth = 0.035 * E;
+      ctx.beginPath(); ctx.moveTo(0, y0 - 0.05 * E);
+      ctx.bezierCurveTo(-0.25 * E, y0 - 0.3 * E, -0.7 * E, y0 - 0.25 * E, -0.85 * E, y0 + 0.05 * E);
+      ctx.bezierCurveTo(-0.55 * E, y0 - 0.05 * E, -0.4 * E, y0 + 0.2 * E, 0, y0 + 0.08 * E);
+      ctx.bezierCurveTo(0.4 * E, y0 + 0.2 * E, 0.55 * E, y0 - 0.05 * E, 0.85 * E, y0 + 0.05 * E);
+      ctx.bezierCurveTo(0.7 * E, y0 - 0.25 * E, 0.25 * E, y0 - 0.3 * E, 0, y0 - 0.05 * E);
+      ctx.fill(); ctx.stroke();
+    } else if (f.id === "pig") {
+      ctx.fillStyle = "#ffb3c8"; ctx.lineWidth = 0.05 * E;
+      ctx.beginPath(); ctx.ellipse(0, noseY, 0.4 * E, 0.28 * E, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#c9577a";
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 0.14 * E, noseY, 0.07 * E, 0.11 * E, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else if (f.id === "heartsticker") {
+      ctx.fillStyle = "#ff4d6d";
+      for (const sx of [-1, 1]) {
+        const cx = sx * 0.7 * E, cy = 0.75 * E, r = 0.17 * E;
+        ctx.beginPath(); ctx.moveTo(cx, cy + r * 1.1);
+        ctx.bezierCurveTo(cx - r * 2, cy - r * 0.2, cx - r * 0.9, cy - r * 1.6, cx, cy - r * 0.5);
+        ctx.bezierCurveTo(cx + r * 0.9, cy - r * 1.6, cx + r * 2, cy - r * 0.2, cx, cy + r * 1.1);
+        ctx.fill();
+      }
+    } else if (f.id === "starpaint") {
+      ctx.lineWidth = 0.035 * E;
+      for (const [cx, cy, r, c] of [[0.72, 0.62, 0.22, "#ffd93d"], [0.95, 0.95, 0.13, "#5ad1f5"], [0.55, 1.0, 0.1, "#ff8fb8"]]) {
+        ctx.fillStyle = c; starPath(ctx, cx * E, cy * E, r * E); ctx.fill(); ctx.stroke();
+      }
+    } else if (f.id === "freckles") {
+      ctx.fillStyle = "rgba(170,100,50,.75)";
+      for (const sx of [-1, 1]) for (const [dx, dy] of [[0.5, 0.62], [0.68, 0.7], [0.58, 0.82], [0.78, 0.86]]) { ctx.beginPath(); ctx.arc(sx * dx * E, dy * E, 0.045 * E, 0, Math.PI * 2); ctx.fill(); }
+    } else if (f.id === "beard") {
+      const my = ok(9) && ok(10) ? Math.hypot((X(lms[9]) + X(lms[10])) / 2 - ex, (Y(lms[9]) + Y(lms[10])) / 2 - ey) : noseY + 0.45 * E;
+      ctx.fillStyle = "#6b4226"; ctx.lineWidth = 0.04 * E;
+      ctx.beginPath();
+      ctx.moveTo(-1.05 * E, noseY - 0.1 * E); ctx.quadraticCurveTo(-1.0 * E, my + 1.3 * E, 0, my + 1.35 * E); ctx.quadraticCurveTo(1.0 * E, my + 1.3 * E, 1.05 * E, noseY - 0.1 * E);
+      ctx.quadraticCurveTo(0.6 * E, noseY + 0.3 * E, 0, noseY + 0.2 * E); ctx.quadraticCurveTo(-0.6 * E, noseY + 0.3 * E, -1.05 * E, noseY - 0.1 * E); ctx.closePath();
+      ctx.ellipse(0, my, 0.3 * E, 0.16 * E, 0, 0, Math.PI * 2);       // 嘴巴挖空
+      ctx.fill("evenodd"); ctx.stroke();
+    } else if (f.id === "pandaeyes") {
+      ctx.fillStyle = "rgba(40,30,30,.6)";
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 0.5 * E, 0.05 * E, 0.38 * E, 0.3 * E, sx * -0.35, 0, Math.PI * 2); ctx.fill(); }
+    } else if (f.id === "rainbowcheek") {
+      ["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"].forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 0.06 * E; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * 0.68 * E, 0.95 * E, (0.3 - i * 0.065) * E, Math.PI, Math.PI * 2); ctx.stroke(); } });
+      ctx.strokeStyle = "#3a2e2a";
+    } else if (f.id === "clown") {
+      ctx.fillStyle = "#ff3b3b"; ctx.lineWidth = 0.05 * E;
+      ctx.beginPath(); ctx.arc(0, noseY, 0.3 * E, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.beginPath(); ctx.arc(-0.1 * E, noseY - 0.1 * E, 0.08 * E, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const g = findItem(deco.glasses, glassChoices());
+  if (g) put(g, ex, ey, E / 44, 100, 108);
+  const h = findItem(deco.hat, hatChoices());
+  if (h) put(h, ex + Math.sin(ang) * 1.45 * E, ey - Math.cos(ang) * 1.45 * E, (2.4 * E / 136) * 1.15, 100, 58);      // 稍微壓在頭髮上，看起來是戴著的
+}
+
+/* 手上拿的東西：拿在右手（看不到就換左手）；大小用肩寬當尺規 */
+function drawHand(ctx, lms, X, Y, dpr, t) {
+  const h = findItem(deco.hand, handChoices());
+  if (!h) return;
+  const ok = i => (lms[i].visibility ?? 1) > 0.5;
+  const side = ok(16) ? [14, 16, 20] : ok(15) ? [13, 15, 19] : null;
+  if (!side || !ok(11) || !ok(12)) return;
+  const [e, w, f] = side;
+  const U = Math.hypot(X(lms[11]) - X(lms[12]), Y(lms[11]) - Y(lms[12]));      // 肩寬（畫布像素）
+  const wx = X(lms[w]), wy = Y(lms[w]);
+  const hx = ok(f) ? X(lms[f]) : wx, hy = ok(f) ? Y(lms[f]) : wy;             // 手指的位置＝手抓的地方
+  const dir = ok(e) ? Math.atan2(wy - Y(lms[e]), wx - X(lms[e])) : -Math.PI / 2;    // 前臂方向
+  if (h.food) {
+    const fx = hx, fy = hy - 0.15 * U;
+    const show = tryBite(h, fx, fy, mouthAt(lms, X, Y, U), U, t, f => { say(`好好吃！${f.name}吃光光了`); sGood(); faceSparkle(); setTimeout(() => say(`再來一個${f.name}！`), 1700); });
+    if (show) drawFood(ctx, h, bite.n, fx, fy, 0.6 * U);
+    return;
+  }
+  ctx.save(); ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "#3a2e2a";
+  if (h.id === "wand") {
+    const L = 0.75 * U, tx = hx + Math.cos(dir) * L, ty = hy + Math.sin(dir) * L;
+    ctx.lineWidth = 0.09 * U; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.lineWidth = 0.05 * U; ctx.strokeStyle = "#a066e8"; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = "#ffd93d"; ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.035 * U; starPath(ctx, tx, ty, 0.2 * U); ctx.fill(); ctx.stroke();
+    const p = wandPrev; wandPrev = [tx, ty];
+    if (p && Math.hypot(tx - p[0], ty - p[1]) > 5 * dpr) spawn(tx, ty, 2, 2.5 * dpr, 30);       // 揮動時灑星星
+  } else if (h.id === "lollipop") {
+    const L = 0.5 * U, cx = hx + Math.cos(dir) * L, cy = hy + Math.sin(dir) * L;
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.06 * U; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(cx, cy); ctx.stroke();
+    ctx.fillStyle = "#ff8fb8"; ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.03 * U; ctx.beginPath(); ctx.arc(cx, cy, 0.24 * U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 0.04 * U; ctx.beginPath(); for (let a = 0; a < 12; a += 0.2) { const r = 0.02 * U * a; ctx.lineTo(cx + Math.cos(a + t / 500) * r, cy + Math.sin(a + t / 500) * r); } ctx.stroke();
+  } else if (h.id === "pinwheel") {
+    const L = 0.6 * U, cx = hx + Math.cos(dir) * L, cy = hy + Math.sin(dir) * L;
+    const p = wandPrev; wandPrev = [cx, cy];
+    pinSpin = (pinSpin || 0) + 0.05 + (p ? Math.min(0.6, Math.hypot(cx - p[0], cy - p[1]) / U) : 0);      // 動得越快轉越快
+    ctx.strokeStyle = "#a8693a"; ctx.lineWidth = 0.05 * U; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(cx, cy); ctx.stroke();
+    ["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff"].forEach((c, i) => { const a = pinSpin + i * Math.PI / 2; ctx.fillStyle = c; ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.02 * U; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 0.32 * U, cy + Math.sin(a) * 0.32 * U); ctx.lineTo(cx + Math.cos(a + 0.9) * 0.24 * U, cy + Math.sin(a + 0.9) * 0.24 * U); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+  } else if (h.id === "mic") {
+    const cx = hx + Math.cos(dir) * 0.25 * U, cy = hy + Math.sin(dir) * 0.25 * U;
+    ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.11 * U; ctx.beginPath(); ctx.moveTo(hx - Math.cos(dir) * 0.15 * U, hy - Math.sin(dir) * 0.15 * U); ctx.lineTo(cx, cy); ctx.stroke();
+    ctx.fillStyle = "#9aa3ad"; ctx.lineWidth = 0.03 * U; ctx.beginPath(); ctx.arc(cx + Math.cos(dir) * 0.12 * U, cy + Math.sin(dir) * 0.12 * U, 0.16 * U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (h.id === "umbrella") {
+    const sway = Math.sin(t / 700) * 0.05, top = [wx + Math.sin(sway) * 1.1 * U, wy - Math.cos(sway) * 1.1 * U];
+    ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.04 * U; ctx.beginPath(); ctx.moveTo(wx, wy + 0.1 * U); ctx.lineTo(top[0], top[1]); ctx.stroke();
+    ctx.save(); ctx.translate(top[0], top[1]); ctx.rotate(sway);
+    ctx.fillStyle = "#ff8fb8"; ctx.lineWidth = 0.03 * U;
+    ctx.beginPath(); ctx.moveTo(-0.8 * U, 0); ctx.quadraticCurveTo(0, -0.95 * U, 0.8 * U, 0);
+    for (let i = 3; i >= 0; i--) ctx.quadraticCurveTo((-0.6 + i * 0.4 + 0.2) * U, -0.12 * U, (-0.8 + i * 0.4) * U, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  } else if (h.id === "balloon") {
+    const sway = Math.sin(t / 600) * 0.12 * U, bx = wx + sway, by = wy - 1.5 * U;
+    ctx.lineWidth = 0.025 * U; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx - 0.15 * U, wy - 0.6 * U, bx, by + 0.42 * U); ctx.stroke();
+    ctx.fillStyle = "#ff4d4d"; ctx.lineWidth = 0.035 * U; ctx.beginPath(); ctx.ellipse(bx, by, 0.32 * U, 0.4 * U, sway / U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.ellipse(bx - 0.1 * U, by - 0.15 * U, 0.07 * U, 0.12 * U, -0.4, 0, Math.PI * 2); ctx.fill();
+  } else if (h.id === "sunflower") {
+    const L = 0.55 * U, cx = hx + Math.cos(dir) * L, cy = hy + Math.sin(dir) * L;
+    ctx.strokeStyle = "#2bb673"; ctx.lineWidth = 0.07 * U; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(cx, cy); ctx.stroke();
+    ctx.fillStyle = "#ffd93d"; ctx.strokeStyle = "#3a2e2a"; ctx.lineWidth = 0.02 * U;
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + t / 2000; ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * 0.2 * U, cy + Math.sin(a) * 0.2 * U, 0.12 * U, 0.06 * U, a, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = "#a8693a"; ctx.beginPath(); ctx.arc(cx, cy, 0.14 * U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (h.id === "icecream") {
+    // 甜筒拿在手上、尖端朝下
+    ctx.translate(hx, hy - 0.05 * U);
+    ctx.fillStyle = "#e8b04a"; ctx.lineWidth = 0.03 * U;
+    ctx.beginPath(); ctx.moveTo(-0.15 * U, -0.1 * U); ctx.lineTo(0.15 * U, -0.1 * U); ctx.lineTo(0, 0.35 * U); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ff8fb8"; ctx.beginPath(); ctx.arc(0, -0.2 * U, 0.17 * U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff4e0"; ctx.beginPath(); ctx.arc(0, -0.42 * U, 0.13 * U, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ff4d4d"; ctx.beginPath(); ctx.arc(0.02 * U, -0.58 * U, 0.05 * U, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+let wandPrev = null, pinSpin = 0, fwLast = 0;
+/* 畫面特效：下雪、泡泡、愛心、彩帶雨從畫面邊緣出現；彩虹畫在頭上 */
+let fxBits = [];
+function drawFx(ctx, dpr, W, H, t) {
+  const fx = findItem(deco.fx, fxChoices());
+  if (!fx) { fxBits = []; return; }
+  if (fx.id === "rainbow") return;          // 彩虹在 drawRainbow 先畫（在帽子後面）
+  if (fx.id === "fireworks") {              // 煙火：每 0.7 秒在上面炸開一朵
+    if (t - fwLast > 700) { fwLast = t; spawn(W * (0.15 + Math.random() * 0.7), H * (0.1 + Math.random() * 0.3), 36, 7 * dpr, 55); }
+    return;
+  }
+  const rate = { snow: 0.6, bubble: 0.25, hearts: 0.25, confetti: 0.8, leaves: 0.25, petals: 0.5, starrain: 0.4 }[fx.id];
+  if (fxBits.length < 160 && Math.random() < rate) {
+    const r = Math.random();
+    if (fx.id === "snow") fxBits.push({ x: r * W, y: -10, vx: 0, vy: (1 + Math.random()) * dpr, s: (3 + Math.random() * 5) * dpr, ph: Math.random() * 6 });
+    else if (fx.id === "bubble") fxBits.push({ x: r * W, y: H + 20, vx: 0, vy: -(1 + Math.random()) * dpr, s: (10 + Math.random() * 18) * dpr, ph: Math.random() * 6 });
+    else if (fx.id === "hearts") { const [fx0, fy0] = lastFace || [W / 2, H / 2]; fxBits.push({ x: fx0 + (Math.random() - 0.5) * W * 0.5, y: fy0 + H * 0.15, vx: 0, vy: -(1.2 + Math.random()) * dpr, s: (8 + Math.random() * 10) * dpr, ph: Math.random() * 6, life: 140 }); }
+    else if (fx.id === "leaves" || fx.id === "petals" || fx.id === "starrain") fxBits.push({ x: r * W, y: -10, vx: 0, vy: (1 + Math.random() * 1.5) * dpr, s: (fx.id === "starrain" ? 8 : 10) * (0.7 + Math.random() * 0.6) * dpr, ph: Math.random() * 6, rot: Math.random() * 6, c: fx.id === "leaves" ? pick(["#ff9f1c", "#e8433c", "#ffc21a", "#7cc45a"]) : fx.id === "petals" ? pick(["#ffb3c8", "#ff8fb8", "#fff0f5"]) : pick(["#ffd93d", "#fff3a0"]) });
+    else fxBits.push({ x: r * W, y: -10, vx: 0, vy: (2 + Math.random() * 2) * dpr, s: (5 + Math.random() * 4) * dpr, ph: Math.random() * 6, c: COLORS[(Math.random() * COLORS.length) | 0], rot: Math.random() * 6 });
+  }
+  ctx.save();
+  fxBits = fxBits.filter(b => b.y > -60 && b.y < H + 60 && (b.life == null || b.life-- > 0));
+  for (const b of fxBits) {
+    b.ph += 0.05; b.x += Math.sin(b.ph) * 0.6 * dpr; b.y += b.vy;
+    if (fx.id === "snow") { ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(90,209,245,.8)"; ctx.lineWidth = dpr; ctx.beginPath(); ctx.arc(b.x, b.y, b.s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    else if (fx.id === "bubble") { ctx.fillStyle = "rgba(191,230,255,.25)"; ctx.strokeStyle = "rgba(90,209,245,.9)"; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.arc(b.x, b.y, b.s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc(b.x - b.s * 0.35, b.y - b.s * 0.35, b.s * 0.18, 0, Math.PI * 2); ctx.fill(); }
+    else if (fx.id === "hearts") {
+      ctx.globalAlpha = b.life != null ? Math.min(1, b.life / 40) : 1; ctx.fillStyle = "#ff6b8f";
+      const r = b.s / 2; ctx.beginPath(); ctx.moveTo(b.x, b.y + r * 1.1); ctx.bezierCurveTo(b.x - r * 2, b.y - r * 0.2, b.x - r * 0.9, b.y - r * 1.6, b.x, b.y - r * 0.5); ctx.bezierCurveTo(b.x + r * 0.9, b.y - r * 1.6, b.x + r * 2, b.y - r * 0.2, b.x, b.y + r * 1.1); ctx.fill(); ctx.globalAlpha = 1;
+    } else if (fx.id === "leaves" || fx.id === "petals") {
+      b.rot += 0.04; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.fillStyle = b.c; ctx.beginPath(); ctx.ellipse(0, 0, b.s, b.s * (fx.id === "leaves" ? 0.5 : 0.6), 0, 0, Math.PI * 2); ctx.fill();
+      if (fx.id === "leaves") { ctx.strokeStyle = "rgba(58,46,42,.5)"; ctx.lineWidth = dpr; ctx.beginPath(); ctx.moveTo(-b.s, 0); ctx.lineTo(b.s, 0); ctx.stroke(); }
+      ctx.restore();
+    } else if (fx.id === "starrain") {
+      ctx.fillStyle = b.c; starPath(ctx, b.x, b.y, b.s); ctx.fill();
+    } else { b.rot += 0.08; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s, b.s, b.s * 2); ctx.restore(); }
+  }
+  ctx.restore();
+}
+
+/* 頭上彩虹：畫在帽子、臉的後面，所以要在 drawDeco 之前畫 */
+function drawRainbow(ctx) {
+  const fx = findItem(deco.fx, fxChoices());
+  if (!fx || fx.id !== "rainbow" || !lastFace) return;
+  const [x, y, E] = lastFace, R = 3.6 * E;
+  ctx.save(); ctx.globalAlpha = 0.85;
+  ["#ff4d4d", "#ff9f1c", "#ffd93d", "#2bb673", "#3a7bff", "#a066e8"].forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 0.32 * E; ctx.beginPath(); ctx.arc(x, y - 0.4 * E, R - i * 0.3 * E, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); });
+  ctx.restore();
+}
+
+/* 換裝飾時，臉旁邊冒出星星 */
+let lastFace = null;
+function faceSparkle() { if (lastFace) spawn(lastFace[0], lastFace[1] - lastFace[2], 18, 5 * (window.devicePixelRatio || 1), 40); }
+
+/* ===== 狀態 ===== */
+const APP = document.documentElement.dataset.app === "dress" ? "dress" : "move";
+let mode = APP === "dress" ? "dress" : "sit", landmarker = null, delegate = "", running = false, lastVideoTime = -1, frames = 0, fps = 0, fpsT = performance.now(), inferMs = 0;
+let lastHands = [], target = null, holdStart = 0, score = 0, cooling = false, lastHintAt = 0, lastRes = null, showNums = false;
+const jump = makeJumpDetector(), wave = makeWaveDetector(), march = makeMarchDetector();
+let lastPraise = 0, timeLeft = 0, lastFrameT = 0, lastTickSec = 0;
+const HOLD = 700;
+if (window.Buddy) $("startFace").innerHTML = Buddy.chickSvg();
+/* 兩個遊戲各自的玩法：動一動＝坐著玩、站著玩（＋連到變裝秀）；變裝秀＝裝扮、吃東西 */
+const MY_MODES = APP === "dress" ? ["dress", "eat"] : ["sit", "stand"];
+document.querySelectorAll(".modes .mode").forEach(b => {
+  if (b.classList.contains("link")) { b.hidden = APP === "dress"; return; }
+  b.hidden = !MY_MODES.includes(b.dataset.m);
+  b.classList.toggle("on", b.dataset.m === mode);
+});
+if (APP === "dress") {          // 咕咕變裝秀：沒有出題時間、沒有動作清單
+  ["bTime", "posesLabel", "poses", "bSkip"].forEach(id => $(id).hidden = true);
+  $("startText").innerHTML = "按「開始」後瀏覽器會問能不能用相機，請按「允許」。<br>畫面只在這台裝置上辨識，不會錄影，也不會上傳。<br>「裝扮」：用左邊的按鈕戴帽子、眼鏡、圍巾、臉上的裝飾，手上拿東西、加特效；<br>「吃東西」：伸手拿起食物，放到嘴巴咬三口吃光光！";
+}
+
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.m;
+  document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x === b));
+  if (running) applyMode(true);
+  else say({ sit: "坐著玩，讓咕咕看到你的頭和手", stand: "站著玩，往後退，讓咕咕看到你的腳", dress: "裝扮時間", eat: "吃東西，伸手拿食物，放到嘴巴吃掉" }[mode]);
+}));
+/* 換玩法：裝扮不出題目；吃東西出食物 */
+function applyMode(talk) {
+  const dress = mode === "dress";
+  ["ask", "score"].forEach(id => $(id).hidden = dress);
+  $("bSkip").hidden = dress;
+  $("bSkip").textContent = mode === "eat" ? "換一個食物" : "跳過這題";
+  target = null; holdStart = 0; setRing(0); eat = null;
+  renderTime();
+  if (dress) { if (talk) say("裝扮時間！點左邊的按鈕，換帽子、眼鏡、圍巾，還有臉上的裝飾"); }
+  else if (mode === "eat") nextFood();
+  else nextPose();
+}
+$("bSkip").addEventListener("click", () => { if (!running) return; if (mode === "eat") nextFood(); else nextPose(); });
+
+/* ===== 吃東西：食物飄在身體旁邊，伸手拿起來，放到嘴巴咬三口 ===== */
+let eat = null;          // { food, phase: "float" | "held" | "done", hand, side, since, lostAt, nagAt }
+function nextFood() {
+  const prev = eat && eat.food;
+  const f = pick(FOODS.filter(x => x !== prev));
+  eat = { food: f, phase: "float", hand: null, side: Math.random() < 0.5 ? -1 : 1, since: performance.now(), lostAt: 0, nagAt: performance.now() };
+  bite = { id: f.id, n: 0, last: 0, gone: 0 };
+  $("askPic").innerHTML = f.icon;
+  $("askText").textContent = `${f.name} ${f.en}`;
+  say(`咕咕請你吃${f.name}！伸手拿起來，放到嘴巴吃掉！`);
+}
+function eatFrame(ctx, lms, X, Y, t) {
+  if (!eat || eat.phase === "done") return;
+  const ok = i => (lms[i].visibility ?? 1) > 0.5;
+  if (!ok(11) || !ok(12)) return;
+  const U = Math.hypot(X(lms[11]) - X(lms[12]), Y(lms[11]) - Y(lms[12]));
+  const mx = (X(lms[11]) + X(lms[12])) / 2, sy = (Y(lms[11]) + Y(lms[12])) / 2;
+  const W = ctx.canvas.width, Hh = ctx.canvas.height;
+  const tip = i => { const f = i === 15 ? 19 : 20; return ok(f) ? [X(lms[f]), Y(lms[f])] : ok(i) ? [X(lms[i]), Y(lms[i])] : null; };
+  if (eat.phase === "float") {
+    // 飄在下巴前面一點點（兩隻手都搆得到），輕輕上下晃；
+    // 有手靠近就像磁鐵一樣往那隻手飄過去；8 秒還沒拿到，就自己飄到最近的手
+    const baseX = Math.min(Math.max(mx + eat.side * 0.55 * U, W * 0.12), W * 0.88), baseY = Math.min(Math.max(sy - 0.2 * U + Math.sin(t / 400) * 0.06 * U, Hh * 0.15), Hh * 0.85);
+    if (eat.fx == null) { eat.fx = baseX; eat.fy = baseY; }
+    const hands = [15, 16].map(i => ({ i, p: tip(i) })).filter(h => h.p).map(h => Object.assign(h, { d: Math.hypot(h.p[0] - eat.fx, h.p[1] - eat.fy) })).sort((a, b) => a.d - b.d);
+    let tx = baseX, ty = baseY;
+    if (hands.length && (hands[0].d < 1.4 * U || t - eat.since > 8000)) { tx = hands[0].p[0]; ty = hands[0].p[1]; }
+    const k = hands.length && hands[0].d < 1.4 * U ? 0.12 : 0.05;
+    eat.fx += (tx - eat.fx) * k; eat.fy += (ty - eat.fy) * k;
+    const fx = eat.fx, fy = eat.fy;
+    drawFood(ctx, eat.food, bite.n, fx, fy, 0.8 * U);
+    for (const i of [15, 16]) {
+      const p = tip(i);
+      if (p && Math.hypot(p[0] - fx, p[1] - fy) < 0.65 * U) {
+        eat.phase = "held"; eat.hand = i; eat.nagAt = t;
+        tone([[660, .06, .15], [990, .1, .15]]);
+        say(`拿到${eat.food.name}了！放到嘴巴，啊嗚！`);
+        break;
+      }
+    }
+    if (eat.phase === "float" && t - eat.nagAt > 10000) { eat.nagAt = t; say(`伸手把${eat.food.name}拿起來！`); }
+    return;
+  }
+  // 拿在手上：跟著手；放到嘴巴就咬
+  const p = tip(eat.hand);
+  if (!p) { if (!eat.lostAt) eat.lostAt = t; if (t - eat.lostAt > 1200) { eat.phase = "float"; eat.lostAt = 0; eat.since = t; } return; }
+  eat.lostAt = 0;
+  const fx = p[0], fy = p[1] - 0.15 * U;
+  const show = tryBite(eat.food, fx, fy, mouthAt(lms, X, Y, U), U, t, foodEaten);
+  if (show) drawFood(ctx, eat.food, bite.n, fx, fy, 0.65 * U);
+  if (bite.n === 0 && t - eat.nagAt > 10000) { eat.nagAt = t; say("放到嘴巴，啊嗚！"); }
+}
+function foodEaten(f) {
+  eat.phase = "done";
+  score++;
+  $("score").textContent = "★ " + score;
+  sGood();
+  say(`好好吃！${f.name}吃光光了！`);
+  if (window.Buddy && score % 3 === 0) Buddy.add(1);          // 每吃完 3 個，存錢筒 +1
+  faceSparkle(); faceSparkle();
+  $("yay").textContent = "好好吃！";
+  $("yay").hidden = false;
+  setTimeout(() => { $("yay").hidden = true; $("yay").textContent = "做到了！"; if (mode === "eat" && running) nextFood(); }, 1800);
+}
+$("bNums").addEventListener("click", () => { showNums = !showNums; $("nums").hidden = !showNums; $("bNums").textContent = showNums ? "隱藏數值" : "顯示數值"; });
+renderInfo({ vis: {}, ok: {} });
+renderDecoButtons();
+
+$("bStart").addEventListener("click", async () => {
+  audio();
+  // iPad：第一次說話要在點擊當下
+  try { const u = new SpeechSynthesisUtterance("　"); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* 沒關係 */ }
+  const err = $("err");
+  err.hidden = true;
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    err.hidden = false;
+    err.textContent = "這個網址不能用相機：需要 https 或 localhost。iPad 請用上傳到網站的版本。";
+    return;
+  }
+  $("bStart").disabled = true;
+  $("bStart").textContent = "準備中…";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    const v = $("video");
+    v.srcObject = stream;
+    await v.play();
+    const t0 = performance.now();
+    const mp = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+    const files = await mp.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const opts = d => ({ baseOptions: { modelAssetPath: "pose_landmarker_lite.task", delegate: d }, runningMode: "VIDEO", numPoses: 1 });
+    try { landmarker = await mp.PoseLandmarker.createFromOptions(files, opts("GPU")); delegate = "GPU"; }
+    catch (e) { landmarker = await mp.PoseLandmarker.createFromOptions(files, opts("CPU")); delegate = "CPU"; }
+    window.__loadMs = Math.round(performance.now() - t0);
+    $("start").hidden = true;
+    $("decos").hidden = APP !== "dress";          // 裝飾按鈕在變裝秀；動一動照樣戴著選好的裝飾
+    running = true;
+    applyMode(true);
+    loop();
+  } catch (e) {
+    err.hidden = false;
+    err.textContent = (e && e.name === "NotAllowedError") ? "沒有拿到相機權限。請在瀏覽器設定裡允許這個網頁使用相機，再按一次開始。" : "開不起來：" + (e && e.message || e);
+    $("bStart").disabled = false;
+    $("bStart").textContent = "再試一次";
+    report("ERROR " + (e && (e.name + " " + e.message)));
+  }
+});
+
+function nextPose() {
+  const list = Object.keys(POSES).filter(k => POSES[k].modes.includes(mode) && k !== (target && target.id));
+  const id = list[Math.floor(Math.random() * list.length)];
+  target = Object.assign({ id }, POSES[id]);
+  holdStart = 0;
+  timeLeft = deco.time * 1000;
+  lastTickSec = 0;
+  renderTime();
+  $("askPic").innerHTML = target.pic;
+  $("askText").textContent = target.name;
+  setRing(0);
+  say(target.say);
+}
+function renderTime() {
+  const on = deco.time > 0 && (mode === "sit" || mode === "stand");
+  $("timebar").hidden = !on || !running;
+  if (!on) return;
+  const f = Math.max(0, timeLeft / (deco.time * 1000));
+  $("timefill").style.width = (f * 100).toFixed(1) + "%";
+  $("timefill").classList.toggle("low", timeLeft <= 3000);
+}
+/* 時間到：換下一個動作（不扣分） */
+function timeUp() {
+  cooling = true;
+  holdStart = 0;
+  setRing(0);
+  say("時間到，換下一個動作！");
+  tone([[523, .12, .15], [392, .2, .15]]);
+  $("yay").textContent = "換下一個！";
+  $("yay").classList.add("skip");
+  $("yay").hidden = false;
+  setTimeout(() => { $("yay").hidden = true; $("yay").classList.remove("skip"); $("yay").textContent = "做到了！"; cooling = false; if (mode === "sit" || mode === "stand") nextPose(); }, 1600);
+}
+function setRing(p) {
+  $("ring").hidden = p <= 0;
+  $("ringArc").setAttribute("stroke-dasharray", `${(p * 264).toFixed(1)} 264`);
+}
+function success() {
+  cooling = true;
+  score++;
+  $("score").textContent = "★ " + score;
+  sGood();
+  say(["好棒！", "做到了！", "好厲害！", "太棒了！"][score % 4]);
+  if (window.Buddy && score % 3 === 0) Buddy.add(1);          // 每做到 3 個動作，存錢筒 +1
+  const dpr = window.devicePixelRatio || 1, cv = $("cv");
+  (lastHands.length ? lastHands : [[cv.width / 2, cv.height / 2]]).forEach(([x, y]) => spawn(x, y, 40, 9 * dpr, 60));
+  $("yay").hidden = false;
+  setRing(0);
+  setTimeout(() => { $("yay").hidden = true; cooling = false; if (mode === "sit" || mode === "stand") nextPose(); }, 1800);
+}
+
+/* ===== 每一幀：辨識、畫骨架、判斷 ===== */
+const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+function loop() {
+  if (!running) return;
+  const v = $("video");
+  if (v.readyState >= 2 && v.currentTime !== lastVideoTime) {
+    lastVideoTime = v.currentTime;
+    const t = performance.now();
+    let res = null;
+    try { res = landmarker.detectForVideo(v, t); } catch (e) { report("DETECT " + e.message); }
+    inferMs = inferMs * 0.9 + (performance.now() - t) * 0.1;
+    frames++;
+    if (t - fpsT > 1000) { fps = frames * 1000 / (t - fpsT); frames = 0; fpsT = t; }
+    handle(res && res.landmarks && res.landmarks[0], v.videoWidth / v.videoHeight || 4 / 3, t);
+  }
+  requestAnimationFrame(loop);
+}
+function handle(lms, aspect, t) {
+  const cv = $("cv"), ctx = cv.getContext("2d"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let a = { vis: {}, ok: {}, m: {} };
+  if (lms) {
+    a = analyze(lms, aspect);
+    a.ok.jump = mode === "stand" && jump(t, a.m.hipY, a.m.torso);
+    a.ok.wave = wave(t, a.m.wxL, a.m.wxR);
+    a.ok.march = march(t, a.m.lift);
+    // 畫骨架（影片是 object-fit: cover，換算到畫面上）
+    const vw = aspect, sc = Math.max(cv.width / vw, cv.height), ox = (cv.width - vw * sc) / 2, oy = (cv.height - sc) / 2;
+    const X = p => ox + p.x * vw * sc, Y = p => oy + p.y * sc;
+    if (deco.bones) {
+      ctx.lineWidth = 5 * dpr; ctx.lineCap = "round"; ctx.strokeStyle = "rgba(255, 217, 61, .75)";
+      for (const [i, j] of EDGES) { const p = lms[i], q = lms[j]; if ((p.visibility ?? 1) < 0.5 || (q.visibility ?? 1) < 0.5) continue; ctx.beginPath(); ctx.moveTo(X(p), Y(p)); ctx.lineTo(X(q), Y(q)); ctx.stroke(); }
+      ctx.fillStyle = "#ff7a59";
+      for (const i of [15, 16, 27, 28]) { const p = lms[i]; if ((p.visibility ?? 1) < 0.5) continue; ctx.beginPath(); ctx.arc(X(p), Y(p), 8 * dpr, 0, Math.PI * 2); ctx.fill(); }
+    }
+    drawRainbow(ctx);
+    drawDeco(ctx, lms, X, Y, dpr);
+    if (mode === "eat") eatFrame(ctx, lms, X, Y, t);
+    else drawHand(ctx, lms, X, Y, dpr, t);
+    lastHands = [15, 16].filter(i => (lms[i].visibility ?? 1) > 0.5).map(i => [X(lms[i]), Y(lms[i])]);
+  }
+  if (!lms) { lastFace = null; wandPrev = null; }
+  drawFx(ctx, dpr, cv.width, cv.height, t);
+  drawBits(ctx, dpr);
+  lastRes = a;
+  renderInfo(a);
+  if (mode === "eat") {
+    $("hint").hidden = !!lms;
+    $("hint").textContent = "咕咕看不到你，請坐到鏡頭前面";
+    return;
+  }
+  if (mode === "dress") {          // 裝扮：只提示看不到人，偶爾稱讚一下
+    $("hint").hidden = !!lms;
+    $("hint").textContent = "咕咕看不到你，請到鏡頭前面";
+    if (lms && t - lastPraise > 25000) { lastPraise = t; if (lastPraise > 30000) say(["好可愛！", "好漂亮喔！", "換一頂帽子試試看！", "你是今天的大明星！"][Math.floor(Math.random() * 4)]); }
+    return;
+  }
+  if (!target || cooling) return;
+  // 提示：沒看到人、或看不到需要的部位
+  const need = target.needs.filter(k => !a.vis[k]);
+  let hint = "";
+  if (!lms) hint = "咕咕看不到你，請站到鏡頭前面";
+  else if (need.length) hint = need.some(k => ["hips", "knees", "feet"].includes(k)) ? "往後退一點，讓咕咕看到你的腳" : "讓咕咕看到你的頭和兩隻手";
+  $("hint").hidden = !hint;
+  $("hint").textContent = hint;
+  if (hint && t - lastHintAt > 7000) { lastHintAt = t; say(hint); }
+  // 倒數：看得到人、也沒有正在做動作時才算時間
+  const dt = Math.min(100, t - (lastFrameT || t));
+  lastFrameT = t;
+  if (deco.time > 0 && lms && !need.length && !holdStart) {
+    timeLeft -= dt;
+    const sec = Math.ceil(timeLeft / 1000);
+    if (sec <= 3 && sec > 0 && sec !== lastTickSec) { lastTickSec = sec; tone([[988, .08, .12]]); }
+    renderTime();
+    if (timeLeft <= 0) { timeUp(); return; }
+  }
+  // 做到並停住一下下
+  if (a.ok[target.id]) {
+    if (target.instant) { success(); return; }
+    if (!holdStart) { holdStart = t; sTick(); }
+    const p = Math.min(1, (t - holdStart) / HOLD);
+    setRing(p);
+    if (p >= 1) success();
+  } else if (holdStart && t - holdStart > 0) { holdStart = 0; setRing(0); }
+}
+
+function renderInfo(a) {
+  $("parts").innerHTML = PARTS.map(([k, n]) => `<span class="chip${a.vis[k] ? " on" : ""}">${n}</span>`).join("");
+  $("poses").innerHTML = Object.keys(POSES).filter(k => POSES[k].modes.includes(mode)).map(k => `<span class="chip${a.ok[k] ? " on" : ""}">${POSES[k].name}</span>`).join("");
+  $("tech").textContent = running ? `${fps.toFixed(0)} 張/秒・辨識 ${inferMs.toFixed(0)} ms・${delegate}・載入 ${window.__loadMs} ms` : "尚未開始";
+  if (showNums && a.m) $("nums").textContent = Object.entries(a.m).map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(2) : v}`).join("  ");
+}
+
+/* 本機測試時，把辨識數值（不含影像）每 2 秒送回電腦，方便調整門檻 */
+function report(text) {
+  if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  try { fetch("/vlog?" + encodeURIComponent(text)).catch(() => {}); } catch (e) { /* 沒關係 */ }
+}
+setInterval(() => {
+  if (!running || !lastRes) return;
+  const a = lastRes;
+  report(`mode=${mode} target=${target && target.id} left=${(timeLeft / 1000).toFixed(1)} fps=${fps.toFixed(0)} ${delegate} vis=${PARTS.filter(([k]) => a.vis[k]).map(p => p[1]).join("")} ok=${Object.keys(a.ok).filter(k => a.ok[k]).join(",")} score=${score} ` +
+         Object.entries(a.m || {}).map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(2) : v}`).join(" "));
+}, 2000);
+</script>
+</body>
+</html>
